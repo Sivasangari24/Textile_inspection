@@ -1,0 +1,23 @@
+{
+  "name": "secure-textile-quality-inspection-management-system",
+  "version": "1.0.0",
+  "description": "Secure Textile Quality Inspection Management System - MERN Stack",
+  "scripts": {
+    "install-all": "cd backend && npm install && cd ../frontend && npm install",
+    "server": "cd backend && npm start",
+    "client": "cd frontend && npm run dev",
+    "dev": "npm run server"
+  },
+  "keywords": [
+    "mern",
+    "textile",
+    "quality-inspection",
+    "react",
+    "express",
+    "mongodb",
+    "yarn-inspection"
+  ],
+  "author": "",
+  "license": "ISC"
+}
+
