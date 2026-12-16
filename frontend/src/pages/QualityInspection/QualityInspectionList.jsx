@@ -3,7 +3,6 @@ import {
   ShieldCheck,
   Plus,
   Search,
-  Filter,
   Eye,
   Edit2,
   Trash2,
@@ -12,25 +11,41 @@ import {
   XCircle,
   FileText,
   AlertCircle,
-  Layers,
+  RotateCcw,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import QualityInspectionModal from './QualityInspectionModal';
 import InspectionCertificateModal from './InspectionCertificateModal';
 import Modal from '../../components/Modal';
 
 const QualityInspectionList = () => {
+  const { showToast } = useAuth();
   const [inspections, setInspections] = useState([]);
+  const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [resultFilter, setResultFilter] = useState('all');
+  const [batchFilter, setBatchFilter] = useState('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [viewingItem, setViewingItem] = useState(null);
   const [certItem, setCertItem] = useState(null);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+
+  const fetchBatchesForFilter = async () => {
+    try {
+      const res = await api.get('/production?limit=100');
+      if (res.data?.data) setBatches(res.data.data);
+    } catch (err) {
+      console.warn('Could not load batch filter list:', err.message);
+    }
+  };
 
   const fetchInspections = async () => {
     try {
@@ -38,6 +53,9 @@ const QualityInspectionList = () => {
       const params = {};
       if (search) params.search = search;
       if (resultFilter !== 'all') params.result = resultFilter;
+      if (batchFilter !== 'all') params.batchId = batchFilter;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
 
       const res = await api.get('/quality-inspections', { params });
       if (res.data?.success) {
@@ -45,27 +63,41 @@ const QualityInspectionList = () => {
       }
     } catch (err) {
       console.error('Failed to load quality inspections:', err);
+      showToast('Failed to load quality inspection records.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    fetchBatchesForFilter();
+  }, []);
+
+  useEffect(() => {
     const delayDebounce = setTimeout(() => {
       fetchInspections();
     }, 250);
     return () => clearTimeout(delayDebounce);
-  }, [search, resultFilter]);
+  }, [search, resultFilter, batchFilter, startDate, endDate]);
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setResultFilter('all');
+    setBatchFilter('all');
+    setStartDate('');
+    setEndDate('');
+  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteCandidate) return;
     setActionLoading(true);
     try {
       await api.delete(`/quality-inspections/${deleteCandidate._id}`);
+      showToast(`Inspection ${deleteCandidate.inspectionId} deleted.`, 'info');
       setDeleteCandidate(null);
       fetchInspections();
     } catch (err) {
-      alert(err.response?.data?.message || 'Error deleting inspection record.');
+      showToast(err.response?.data?.message || 'Error deleting inspection record.', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -73,6 +105,7 @@ const QualityInspectionList = () => {
 
   const passCount = inspections.filter((i) => i.result === 'Pass').length;
   const failCount = inspections.filter((i) => i.result === 'Fail').length;
+  const hasFilters = search || resultFilter !== 'all' || batchFilter !== 'all' || startDate || endDate;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -83,7 +116,7 @@ const QualityInspectionList = () => {
             Fabric Quality Inspection (QA)
           </h2>
           <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-            ASTM D5430 4-Point System scoring, fabric GSM verification, tensile elasticity and defect auditing.
+            ASTM D5430 4-Point System scoring, configurable acceptance limits, tensile elasticity and manual visual evidence.
           </p>
         </div>
 
@@ -133,23 +166,61 @@ const QualityInspectionList = () => {
           <input
             type="text"
             className="form-control"
-            placeholder="Search by Inspection ID, Batch ID, inspector or fabric..."
+            placeholder="Search Inspection ID, Batch, inspector or fabric..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           <select
             className="form-select"
-            style={{ width: 'auto', minWidth: '160px' }}
+            style={{ width: 'auto', minWidth: '150px' }}
+            value={batchFilter}
+            onChange={(e) => setBatchFilter(e.target.value)}
+          >
+            <option value="all">All Batches</option>
+            {batches.map((b) => (
+              <option key={b._id} value={b.batchId}>
+                {b.batchId}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="form-select"
+            style={{ width: 'auto', minWidth: '150px' }}
             value={resultFilter}
             onChange={(e) => setResultFilter(e.target.value)}
           >
             <option value="all">All Results</option>
-            <option value="Pass">Passed Only (Approved)</option>
-            <option value="Fail">Failed Only (Rejected)</option>
+            <option value="Pass">Pass Only</option>
+            <option value="Fail">Fail Only</option>
           </select>
+
+          <input
+            type="date"
+            className="form-control"
+            style={{ width: 'auto' }}
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            title="Filter From Date"
+          />
+          <input
+            type="date"
+            className="form-control"
+            style={{ width: 'auto' }}
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            title="Filter To Date"
+          />
+
+          {hasFilters && (
+            <button onClick={handleClearFilters} className="btn btn-secondary btn-sm" title="Clear All Filters">
+              <RotateCcw size={14} />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -161,8 +232,8 @@ const QualityInspectionList = () => {
               <tr>
                 <th>Inspection ID</th>
                 <th>Batch & Fabric</th>
-                <th>Length & GSM</th>
-                <th>4-Point Score</th>
+                <th>Sample & GSM</th>
+                <th>ASTM 4-Pt Score</th>
                 <th>Tensile & Fastness</th>
                 <th>Inspector</th>
                 <th>Date</th>
@@ -183,102 +254,116 @@ const QualityInspectionList = () => {
                     <ShieldCheck size={40} style={{ margin: '0 auto 12px', display: 'block', opacity: 0.3 }} />
                     <div style={{ fontWeight: '600', fontSize: '15px' }}>No fabric inspection records found</div>
                     <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                      Click "New Fabric Inspection" to perform a quality audit on a production batch.
+                      {hasFilters
+                        ? 'Try adjusting or resetting your date, batch, or status filters.'
+                        : 'Click "New Fabric Inspection" to perform a quality audit on a production batch.'}
                     </div>
                   </td>
                 </tr>
               ) : (
-                inspections.map((insp) => (
-                  <tr key={insp._id}>
-                    <td>
-                      <div style={{ fontWeight: '700', color: '#1e1b4b', fontFamily: 'monospace', fontSize: '13px' }}>
-                        {insp.inspectionId}
-                      </div>
-                      {insp.images?.length > 0 && (
-                        <div style={{ fontSize: '11px', color: '#6366f1' }}>
-                          📷 {insp.images.length} photos
+                inspections.map((insp) => {
+                  const limit = insp.maxAllowedScore ?? 28;
+                  return (
+                    <tr key={insp._id}>
+                      <td>
+                        <div style={{ fontWeight: '700', color: '#1e1b4b', fontFamily: 'monospace', fontSize: '13px' }}>
+                          {insp.inspectionId}
                         </div>
-                      )}
-                    </td>
+                        {insp.images?.length > 0 && (
+                          <div style={{ fontSize: '11px', color: '#6366f1' }}>
+                            {insp.images.length} photo(s)
+                          </div>
+                        )}
+                      </td>
 
-                    <td>
-                      <div style={{ fontWeight: '600', color: '#0f172a' }}>{insp.fabricName}</div>
-                      <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>
-                        Batch: {insp.batchId} ({insp.fabricType})
-                      </div>
-                    </td>
+                      <td>
+                        <div style={{ fontWeight: '600', color: '#0f172a' }}>{insp.fabricName}</div>
+                        <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>
+                          Batch: {insp.batchId} ({insp.fabricType})
+                        </div>
+                      </td>
 
-                    <td>
-                      <div style={{ fontWeight: '600' }}>{insp.fabricLengthInspected} m</div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>{insp.measuredGSM} g/m²</div>
-                    </td>
+                      <td>
+                        <div style={{ fontWeight: '600' }}>{insp.fabricLengthInspected} m</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>{insp.measuredGSM} g/m²</div>
+                      </td>
 
-                    <td>
-                      <div
-                        style={{
-                          fontWeight: '800',
-                          color: insp.fourPointScore <= 28 ? '#059669' : '#dc2626',
-                          fontSize: '14px',
-                        }}
-                      >
-                        {insp.fourPointScore} pts
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#64748b' }}>
-                        W:{insp.warpDefects} | F:{insp.weftDefects} | S:{insp.stainDefects}
-                      </div>
-                    </td>
-
-                    <td>
-                      <div style={{ fontSize: '12px', fontWeight: '600' }}>{insp.tensileStrength} N</div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>Grade {insp.colorFastness} • {insp.shrinkagePercent}% shk</div>
-                    </td>
-
-                    <td style={{ fontSize: '13px', color: '#334155' }}>
-                      {insp.inspectorName}
-                    </td>
-
-                    <td style={{ fontSize: '12px', color: '#64748b' }}>
-                      {new Date(insp.inspectionDate).toLocaleDateString()}
-                    </td>
-
-                    <td>
-                      <span className={`badge ${insp.result === 'Pass' ? 'badge-pass' : 'badge-fail'}`}>
-                        {insp.result === 'Pass' ? '✓ PASS' : '✕ FAIL'}
-                      </span>
-                    </td>
-
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '6px' }}>
-                        <button
-                          onClick={() => setCertItem(insp)}
-                          className="btn-icon"
-                          style={{ color: '#4f46e5' }}
-                          title="Generate Inspection Certificate"
-                        >
-                          <Award size={15} />
-                        </button>
-                        <button
-                          onClick={() => {
-                            setEditingItem(insp);
-                            setIsModalOpen(true);
+                      <td>
+                        <div
+                          style={{
+                            fontWeight: '800',
+                            color: insp.fourPointScore <= limit ? '#059669' : '#dc2626',
+                            fontSize: '14px',
                           }}
-                          className="btn-icon"
-                          title="Edit Inspection Details"
                         >
-                          <Edit2 size={15} />
-                        </button>
-                        <button
-                          onClick={() => setDeleteCandidate(insp)}
-                          className="btn-icon"
-                          style={{ color: '#ef4444' }}
-                          title="Delete Record"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {insp.fourPointScore} pts
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#64748b' }}>
+                          Limit &le;{limit} • Raw {insp.totalPenaltyPoints || 0} pts
+                        </div>
+                      </td>
+
+                      <td>
+                        <div style={{ fontSize: '12px', fontWeight: '600' }}>{insp.tensileStrength} N</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>
+                          Grade {insp.colorFastness} • {insp.shrinkagePercent}% shk
+                        </div>
+                      </td>
+
+                      <td style={{ fontSize: '13px', color: '#334155' }}>
+                        {insp.inspectorName}
+                      </td>
+
+                      <td style={{ fontSize: '12px', color: '#64748b' }}>
+                        {new Date(insp.inspectionDate).toLocaleDateString()}
+                      </td>
+
+                      <td>
+                        <span className={`badge ${insp.result === 'Pass' ? 'badge-pass' : 'badge-fail'}`}>
+                          {insp.result === 'Pass' ? '✓ PASS' : '✕ FAIL'}
+                        </span>
+                      </td>
+
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button
+                            onClick={() => setViewingItem(insp)}
+                            className="btn-icon"
+                            title="View Full Inspection Details"
+                          >
+                            <Eye size={15} />
+                          </button>
+                          <button
+                            onClick={() => setCertItem(insp)}
+                            className="btn-icon"
+                            style={{ color: '#4f46e5' }}
+                            title="Generate Inspection Certificate"
+                          >
+                            <Award size={15} />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEditingItem(insp);
+                              setIsModalOpen(true);
+                            }}
+                            className="btn-icon"
+                            title="Edit Inspection Details"
+                          >
+                            <Edit2 size={15} />
+                          </button>
+                          <button
+                            onClick={() => setDeleteCandidate(insp)}
+                            className="btn-icon"
+                            style={{ color: '#ef4444' }}
+                            title="Delete Record"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -289,9 +374,104 @@ const QualityInspectionList = () => {
       <QualityInspectionModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={fetchInspections}
+        onSuccess={() => {
+          fetchInspections();
+          fetchBatchesForFilter();
+        }}
         initialData={editingItem}
       />
+
+      {/* View Full Inspection Details Modal */}
+      <Modal
+        isOpen={!!viewingItem}
+        onClose={() => setViewingItem(null)}
+        title={`Inspection Audit: ${viewingItem?.inspectionId}`}
+        subtitle={`Batch ${viewingItem?.batchId} • ${viewingItem?.fabricName}`}
+        maxWidth="660px"
+      >
+        {viewingItem && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ padding: '16px', borderRadius: '12px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Verdict</span>
+                <div>
+                  <span className={`badge ${viewingItem.result === 'Pass' ? 'badge-pass' : 'badge-fail'}`}>
+                    {viewingItem.result}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>ASTM 4-Point Score</span>
+                <div style={{ fontSize: '15px', fontWeight: '800', color: viewingItem.fourPointScore <= (viewingItem.maxAllowedScore ?? 28) ? '#059669' : '#dc2626' }}>
+                  {viewingItem.fourPointScore} pts / 100 yd² (Max {viewingItem.maxAllowedScore ?? 28})
+                </div>
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Sample Inspected</span>
+                <div style={{ fontSize: '14px', fontWeight: '600' }}>
+                  {viewingItem.fabricLengthInspected} m × {viewingItem.fabricWidthInches || 58}&quot;
+                </div>
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Measured GSM</span>
+                <div style={{ fontSize: '14px', fontWeight: '700' }}>{viewingItem.measuredGSM} g/m²</div>
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Tensile Strength</span>
+                <div style={{ fontSize: '14px', fontWeight: '600' }}>{viewingItem.tensileStrength} N</div>
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Fastness & Shrinkage</span>
+                <div style={{ fontSize: '14px', fontWeight: '600' }}>
+                  Grade {viewingItem.colorFastness}/5 (Min {viewingItem.minColorFastnessLimit ?? 3.5}) • {viewingItem.shrinkagePercent}% (Max {viewingItem.maxShrinkageLimit ?? 3.0}%)
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: '12px', color: '#475569', backgroundColor: '#f5f3ff', padding: '10px 14px', borderRadius: '8px' }}>
+              <strong>ASTM Penalty Breakdown ({viewingItem.totalPenaltyPoints || 0} raw pts):</strong>{' '}
+              1-Pt: {viewingItem.defects1Pt || 0} | 2-Pt: {viewingItem.defects2Pt || 0} | 3-Pt: {viewingItem.defects3Pt || 0} | 4-Pt: {viewingItem.defects4Pt || 0}
+              {' • '}
+              <strong>Types:</strong> Warp {viewingItem.warpDefects}, Weft {viewingItem.weftDefects}, Stains {viewingItem.stainDefects}
+            </div>
+
+            <div>
+              <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Quality Remarks:</span>
+              <p style={{ fontSize: '13px', color: '#0f172a', backgroundColor: '#f1f5f9', padding: '10px', borderRadius: '8px', marginTop: '4px' }}>
+                {viewingItem.qualityRemarks || 'No remarks entered.'}
+              </p>
+            </div>
+
+            {viewingItem.images && viewingItem.images.length > 0 && (
+              <div>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>
+                  Manual Visual Inspection Photos:
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  {viewingItem.images.map((src, idx) => (
+                    <a key={idx} href={src} target="_blank" rel="noreferrer">
+                      <img
+                        src={src}
+                        alt={`Fabric defect ${idx + 1}`}
+                        style={{ width: '96px', height: '96px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                      />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '12px', color: '#64748b' }}>
+                Inspector: <strong>{viewingItem.inspectorName}</strong> • {new Date(viewingItem.inspectionDate).toLocaleDateString()}
+              </span>
+              <button type="button" className="btn btn-secondary" onClick={() => setViewingItem(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* View Printable Certificate Modal */}
       <InspectionCertificateModal
@@ -341,4 +521,3 @@ const QualityInspectionList = () => {
 };
 
 export default QualityInspectionList;
-

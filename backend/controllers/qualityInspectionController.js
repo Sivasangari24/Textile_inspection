@@ -1,4 +1,6 @@
 const getModels = require('../models/getStore');
+const { buildDateRangeFilter, parseImagesPayload } = require('../utils/queryHelpers');
+const { calculateASTMFourPoint } = require('../utils/astmCalculator');
 
 const generateUniqueInspectionId = async () => {
   const { QualityInspection } = getModels();
@@ -15,26 +17,39 @@ const generateUniqueInspectionId = async () => {
   return candidateId;
 };
 
-exports.getNextInspectionId = async (req, res) => {
+exports.getNextInspectionId = async (req, res, next) => {
   try {
     const nextId = await generateUniqueInspectionId();
     res.json({ success: true, nextId });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.getInspections = async (req, res) => {
+exports.getInspections = async (req, res, next) => {
   try {
     const { QualityInspection } = getModels();
-    const { search, result, batchId, sort = '-createdAt', page = 1, limit = 50 } = req.query;
+    const {
+      search,
+      result,
+      batchId,
+      startDate,
+      endDate,
+      sort = '-createdAt',
+      page = 1,
+      limit = 50,
+    } = req.query;
 
     const query = {};
     if (result && result !== 'all' && result !== 'All Results') {
       query.result = result;
     }
-    if (batchId) {
+    if (batchId && batchId !== 'all') {
       query.batchId = batchId;
+    }
+    const dateRange = buildDateRangeFilter(startDate, endDate);
+    if (dateRange) {
+      query.inspectionDate = dateRange;
     }
     if (search) {
       query.$or = [
@@ -45,13 +60,13 @@ exports.getInspections = async (req, res) => {
       ];
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
     const total = await QualityInspection.countDocuments(query);
 
     const inspections = await QualityInspection.find(query)
       .sort(sort)
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(parseInt(limit, 10))
       .populate('productionBatch', 'batchId fabricName fabricType fabricGSM color rollWidth quantityProduced')
       .populate('createdBy', 'name email');
 
@@ -62,14 +77,16 @@ exports.getInspections = async (req, res) => {
       data: inspections,
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.getInspectionById = async (req, res) => {
+exports.getInspectionById = async (req, res, next) => {
   try {
     const { QualityInspection } = getModels();
-    const inspection = await QualityInspection.findById(req.params.id);
+    const inspection = await QualityInspection.findById(req.params.id)
+      .populate('productionBatch', 'batchId fabricName fabricType fabricGSM color rollWidth quantityProduced')
+      .populate('createdBy', 'name email');
 
     if (!inspection) {
       return res.status(404).json({ success: false, message: 'Inspection record not found' });
@@ -77,11 +94,11 @@ exports.getInspectionById = async (req, res) => {
 
     res.json({ success: true, data: inspection });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.createInspection = async (req, res) => {
+exports.createInspection = async (req, res, next) => {
   try {
     const { QualityInspection, Production } = getModels();
     let {
@@ -93,6 +110,7 @@ exports.createInspection = async (req, res) => {
       inspectionDate,
       inspectorName,
       fabricLengthInspected,
+      fabricWidthInches,
       measuredGSM,
       tensileStrength,
       colorFastness,
@@ -100,11 +118,21 @@ exports.createInspection = async (req, res) => {
       warpDefects,
       weftDefects,
       stainDefects,
-      fourPointScore,
+      defects1Pt,
+      defects2Pt,
+      defects3Pt,
+      defects4Pt,
+      maxAllowedScore,
+      maxShrinkageLimit,
+      minColorFastnessLimit,
       result,
       qualityRemarks,
       images,
     } = req.body;
+
+    if (!productionBatch) {
+      return res.status(400).json({ success: false, message: 'Production batch selection is required' });
+    }
 
     const batch = await Production.findById(productionBatch);
     if (!batch) {
@@ -112,6 +140,25 @@ exports.createInspection = async (req, res) => {
         success: false,
         message: 'Selected production batch does not exist',
       });
+    }
+
+    if (!inspectorName || !inspectorName.trim()) {
+      return res.status(400).json({ success: false, message: 'Inspector name is required' });
+    }
+    if (!fabricLengthInspected || Number(fabricLengthInspected) <= 0) {
+      return res.status(400).json({ success: false, message: 'Inspected fabric length must be greater than 0' });
+    }
+    if (!measuredGSM || Number(measuredGSM) < 10) {
+      return res.status(400).json({ success: false, message: 'Measured GSM must be at least 10' });
+    }
+    if (!tensileStrength || Number(tensileStrength) <= 0) {
+      return res.status(400).json({ success: false, message: 'Recorded tensile strength (N) is required' });
+    }
+    if (colorFastness === undefined || colorFastness === '' || Number(colorFastness) < 1 || Number(colorFastness) > 5) {
+      return res.status(400).json({ success: false, message: 'Color fastness grade must be between 1 and 5' });
+    }
+    if (shrinkagePercent === undefined || shrinkagePercent === '' || Number(shrinkagePercent) < 0) {
+      return res.status(400).json({ success: false, message: 'Recorded shrinkage percentage is required' });
     }
 
     if (!batchId) batchId = batch.batchId;
@@ -131,25 +178,29 @@ exports.createInspection = async (req, res) => {
       }
     }
 
-    let imagePaths = [];
-    if (req.files && req.files.length > 0) {
-      imagePaths = req.files.map((file) => `/uploads/${file.filename}`);
-    } else if (images) {
-      if (Array.isArray(images)) {
-        imagePaths = images;
-      } else if (typeof images === 'string') {
-        try {
-          imagePaths = JSON.parse(images);
-        } catch {
-          imagePaths = [images];
-        }
-      }
-    }
+    // Handle uploaded files from Multer + existing/retained paths
+    const uploadedPaths = req.files && req.files.length > 0
+      ? req.files.map((file) => `/uploads/${file.filename}`)
+      : [];
+    const retainedPaths = parseImagesPayload(images).filter((p) => p.startsWith('/uploads/'));
+    const imagePaths = [...retainedPaths, ...uploadedPaths];
 
-    if (!result) {
-      const totalDefects = (Number(warpDefects) || 0) + (Number(weftDefects) || 0) + (Number(stainDefects) || 0);
-      result = totalDefects > 15 || Number(fourPointScore) > 28 ? 'Fail' : 'Pass';
-    }
+    // Server-side ASTM D5430 4-Point Calculation
+    const astm = calculateASTMFourPoint({
+      fabricLengthInspected,
+      fabricWidthInches: fabricWidthInches || 58,
+      defects1Pt,
+      defects2Pt,
+      defects3Pt,
+      defects4Pt,
+      maxAllowedScore,
+      maxShrinkageLimit,
+      minColorFastnessLimit,
+      shrinkagePercent,
+      colorFastness,
+    });
+
+    const finalResult = result === 'Pass' || result === 'Fail' ? result : astm.calculatedResult;
 
     const inspection = await QualityInspection.create({
       inspectionId,
@@ -158,17 +209,26 @@ exports.createInspection = async (req, res) => {
       fabricName,
       fabricType,
       inspectionDate: inspectionDate || Date.now(),
-      inspectorName: inspectorName || req.user?.name || 'Lead Inspector',
+      inspectorName: inspectorName.trim(),
       fabricLengthInspected: Number(fabricLengthInspected),
+      fabricWidthInches: Number(fabricWidthInches) || 58,
       measuredGSM: Number(measuredGSM),
-      tensileStrength: Number(tensileStrength) || 320,
-      colorFastness: Number(colorFastness) || 4.5,
-      shrinkagePercent: Number(shrinkagePercent) || 1.8,
+      tensileStrength: Number(tensileStrength),
+      colorFastness: Number(colorFastness),
+      shrinkagePercent: Number(shrinkagePercent),
       warpDefects: Number(warpDefects) || 0,
       weftDefects: Number(weftDefects) || 0,
       stainDefects: Number(stainDefects) || 0,
-      fourPointScore: Number(fourPointScore) || 12,
-      result,
+      defects1Pt: Number(defects1Pt) || 0,
+      defects2Pt: Number(defects2Pt) || 0,
+      defects3Pt: Number(defects3Pt) || 0,
+      defects4Pt: Number(defects4Pt) || 0,
+      totalPenaltyPoints: astm.totalPenaltyPoints,
+      fourPointScore: astm.fourPointScore,
+      maxAllowedScore: astm.maxAllowedScore,
+      maxShrinkageLimit: astm.maxShrinkageLimit,
+      minColorFastnessLimit: astm.minColorFastnessLimit,
+      result: finalResult,
       qualityRemarks: qualityRemarks || '',
       images: imagePaths,
       createdBy: req.user?._id || req.user?.id,
@@ -185,36 +245,93 @@ exports.createInspection = async (req, res) => {
       data: inspection,
     });
   } catch (err) {
-    console.error('Create inspection error:', err);
-    res.status(400).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.updateInspection = async (req, res) => {
+exports.updateInspection = async (req, res, next) => {
   try {
-    const { QualityInspection } = getModels();
+    const { QualityInspection, Production } = getModels();
     let inspection = await QualityInspection.findById(req.params.id);
     if (!inspection) {
       return res.status(404).json({ success: false, message: 'Inspection record not found' });
     }
 
-    if (req.body.inspectionId && req.body.inspectionId.toUpperCase() !== inspection.inspectionId) {
-      const existing = await QualityInspection.findOne({ inspectionId: req.body.inspectionId.toUpperCase() });
+    const updates = { ...req.body };
+
+    if (updates.inspectionId && updates.inspectionId.toUpperCase() !== inspection.inspectionId) {
+      const existing = await QualityInspection.findOne({ inspectionId: updates.inspectionId.toUpperCase() });
       if (existing) {
         return res.status(400).json({
           success: false,
-          message: `Inspection ID ${req.body.inspectionId} already exists`,
+          message: `Inspection ID ${updates.inspectionId} already exists`,
         });
       }
-      req.body.inspectionId = req.body.inspectionId.toUpperCase();
+      updates.inspectionId = updates.inspectionId.toUpperCase();
     }
 
-    if (req.files && req.files.length > 0) {
-      const newImages = req.files.map((file) => `/uploads/${file.filename}`);
-      req.body.images = [...(inspection.images || []), ...newImages];
+    if (updates.productionBatch && String(updates.productionBatch) !== String(inspection.productionBatch)) {
+      const batch = await Production.findById(updates.productionBatch);
+      if (!batch) {
+        return res.status(400).json({ success: false, message: 'Selected production batch does not exist' });
+      }
+      updates.batchId = batch.batchId;
+      updates.fabricName = batch.fabricName;
+      updates.fabricType = batch.fabricType;
     }
 
-    inspection = await QualityInspection.findByIdAndUpdate(req.params.id, req.body, {
+    // Parse numeric fields cleanly (FormData transmits numbers as strings)
+    const numericFields = [
+      'fabricLengthInspected',
+      'fabricWidthInches',
+      'measuredGSM',
+      'tensileStrength',
+      'colorFastness',
+      'shrinkagePercent',
+      'warpDefects',
+      'weftDefects',
+      'stainDefects',
+      'defects1Pt',
+      'defects2Pt',
+      'defects3Pt',
+      'defects4Pt',
+      'maxAllowedScore',
+      'maxShrinkageLimit',
+      'minColorFastnessLimit',
+    ];
+    numericFields.forEach((field) => {
+      if (updates[field] !== undefined && updates[field] !== '') {
+        updates[field] = Number(updates[field]);
+      }
+    });
+
+    // Recompute ASTM 4-Point metrics server-side
+    const astm = calculateASTMFourPoint({
+      fabricLengthInspected: updates.fabricLengthInspected ?? inspection.fabricLengthInspected,
+      fabricWidthInches: updates.fabricWidthInches ?? inspection.fabricWidthInches,
+      defects1Pt: updates.defects1Pt ?? inspection.defects1Pt,
+      defects2Pt: updates.defects2Pt ?? inspection.defects2Pt,
+      defects3Pt: updates.defects3Pt ?? inspection.defects3Pt,
+      defects4Pt: updates.defects4Pt ?? inspection.defects4Pt,
+      maxAllowedScore: updates.maxAllowedScore ?? inspection.maxAllowedScore,
+      maxShrinkageLimit: updates.maxShrinkageLimit ?? inspection.maxShrinkageLimit,
+      minColorFastnessLimit: updates.minColorFastnessLimit ?? inspection.minColorFastnessLimit,
+      shrinkagePercent: updates.shrinkagePercent ?? inspection.shrinkagePercent,
+      colorFastness: updates.colorFastness ?? inspection.colorFastness,
+    });
+    updates.totalPenaltyPoints = astm.totalPenaltyPoints;
+    updates.fourPointScore = astm.fourPointScore;
+
+    // Handle existing + newly uploaded files cleanly
+    const retainedImages = updates.images !== undefined
+      ? parseImagesPayload(updates.images).filter((p) => p.startsWith('/uploads/'))
+      : (inspection.images || []);
+    const newImages = req.files && req.files.length > 0
+      ? req.files.map((file) => `/uploads/${file.filename}`)
+      : [];
+    updates.images = [...retainedImages, ...newImages];
+
+    inspection = await QualityInspection.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });
@@ -225,11 +342,11 @@ exports.updateInspection = async (req, res) => {
       data: inspection,
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.deleteInspection = async (req, res) => {
+exports.deleteInspection = async (req, res, next) => {
   try {
     const { QualityInspection } = getModels();
     const inspection = await QualityInspection.findById(req.params.id);
@@ -244,6 +361,6 @@ exports.deleteInspection = async (req, res) => {
       message: 'Inspection record deleted successfully',
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };

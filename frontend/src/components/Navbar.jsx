@@ -1,46 +1,41 @@
-import React, { useState } from 'react';
-import {
-  Menu,
-  Bell,
-  Search,
-  Shield,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Sparkles,
-} from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Menu, Bell, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 
 const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
   const { user } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [alerts, setAlerts] = useState([]);
 
-  const notifications = [
-    {
-      id: 1,
-      type: 'success',
-      title: 'Batch BATCH-2026-0001 Passed QA',
-      time: '10m ago',
-      desc: '4-Point defect score: 8 pts / 100 sq yds',
-    },
-    {
-      id: 2,
-      type: 'warning',
-      title: 'Yarn Lot LOT-VX-3021 Pending',
-      time: '45m ago',
-      desc: 'Tenacity test chamber conditioning in progress',
-    },
-    {
-      id: 3,
-      type: 'danger',
-      title: 'Batch BATCH-2026-0005 Rejected',
-      time: '2h ago',
-      desc: 'Shrinkage 4.6% exceeded allowable limit',
-    },
-  ];
+  useEffect(() => {
+    const fetchRecentAlerts = async () => {
+      try {
+        const res = await api.get('/dashboard/stats');
+        if (res.data?.success && res.data.data?.recentActivities) {
+          const mapped = res.data.data.recentActivities.slice(0, 4).map((act, idx) => {
+            const isApproved = act.status === 'Pass' || act.status === 'Approved' || act.status === 'Completed';
+            const isRejected = act.status === 'Fail' || act.status === 'Rejected';
+            return {
+              id: act.id || idx,
+              type: isApproved ? 'success' : isRejected ? 'danger' : 'warning',
+              title: act.title,
+              time: act.date ? new Date(act.date).toLocaleDateString() : '',
+              desc: act.subtitle,
+            };
+          });
+          setAlerts(mapped);
+        }
+      } catch (err) {
+        // Silently ignore if token is not yet valid or offline
+      }
+    };
+    fetchRecentAlerts();
+  }, [title]);
 
   return (
     <header
+      className="qms-header"
       style={{
         height: '70px',
         backgroundColor: '#ffffff',
@@ -61,11 +56,11 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
           onClick={onToggleSidebar}
           style={{
             background: 'none',
-            border: 'none',
+            border: '1px solid #e2e8f0',
             color: '#1e293b',
             cursor: 'pointer',
-            padding: '6px',
-            borderRadius: '6px',
+            padding: '8px',
+            borderRadius: '8px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -73,7 +68,7 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
           className="mobile-menu-btn"
           aria-label="Toggle Navigation"
         >
-          <Menu size={22} />
+          <Menu size={20} />
         </button>
 
         <div>
@@ -99,14 +94,13 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
           >
             <span style={{ color: '#6366f1' }}>Mill Quality Assurance</span>
             <span>/</span>
-            <span>Real-time Monitoring</span>
+            <span>Live MongoDB Telemetry</span>
           </div>
         </div>
       </div>
 
       {/* Right Controls: Notifications & User Details */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        {/* Quality Standard Indicator */}
         <div
           style={{
             display: 'flex',
@@ -143,24 +137,25 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
               position: 'relative',
               transition: 'all 0.2s ease',
             }}
-            title="Inspection Alerts"
+            title="Recent Activity Alerts"
           >
             <Bell size={18} />
-            <span
-              style={{
-                position: 'absolute',
-                top: '8px',
-                right: '8px',
-                width: '8px',
-                height: '8px',
-                borderRadius: '50%',
-                backgroundColor: '#ef4444',
-                border: '2px solid #ffffff',
-              }}
-            />
+            {alerts.length > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '8px',
+                  right: '8px',
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  backgroundColor: '#ef4444',
+                  border: '2px solid #ffffff',
+                }}
+              />
+            )}
           </button>
 
-          {/* Notifications Drawer */}
           {showNotifications && (
             <div
               style={{
@@ -188,7 +183,7 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
                 }}
               >
                 <div style={{ fontWeight: '700', fontSize: '14px', color: '#0f172a' }}>
-                  Inspection Alerts
+                  Recent Activity Alerts
                 </div>
                 <span
                   style={{
@@ -200,45 +195,51 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
                     borderRadius: '9999px',
                   }}
                 >
-                  3 New
+                  {alerts.length} Live
                 </span>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    style={{
-                      padding: '10px',
-                      borderRadius: '8px',
-                      backgroundColor: '#f8fafc',
-                      borderLeft: `3px solid ${
-                        n.type === 'success'
-                          ? '#10b981'
-                          : n.type === 'warning'
-                          ? '#f59e0b'
-                          : '#ef4444'
-                      }`,
-                    }}
-                  >
+                {alerts.length > 0 ? (
+                  alerts.map((n) => (
                     <div
+                      key={n.id}
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        color: '#1e293b',
+                        padding: '10px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f8fafc',
+                        borderLeft: `3px solid ${
+                          n.type === 'success'
+                            ? '#10b981'
+                            : n.type === 'warning'
+                            ? '#f59e0b'
+                            : '#ef4444'
+                        }`,
                       }}
                     >
-                      <span>{n.title}</span>
-                      <span style={{ fontSize: '10px', color: '#94a3b8' }}>{n.time}</span>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          fontSize: '12px',
+                          fontWeight: '600',
+                          color: '#1e293b',
+                        }}
+                      >
+                        <span>{n.title}</span>
+                        <span style={{ fontSize: '10px', color: '#94a3b8' }}>{n.time}</span>
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                        {n.desc}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                      {n.desc}
-                    </div>
+                  ))
+                ) : (
+                  <div style={{ fontSize: '12px', color: '#94a3b8', textAlign: 'center', padding: '12px' }}>
+                    No recent activity recorded.
                   </div>
-                ))}
+                )}
               </div>
             </div>
           )}
@@ -256,12 +257,12 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
             borderRadius: '12px',
           }}
         >
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: 'right' }} className="desktop-only">
             <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a', lineHeight: 1.2 }}>
-              {user?.name || 'Administrator'}
+              {user?.name || 'Officer'}
             </div>
             <div style={{ fontSize: '11px', color: '#6366f1', fontWeight: '600' }}>
-              {user?.role || 'QA Lead'}
+              {user?.role || 'Inspector'}
             </div>
           </div>
           <div
@@ -279,7 +280,7 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
               boxShadow: '0 2px 5px rgba(79, 70, 229, 0.3)',
             }}
           >
-            {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
+            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
           </div>
         </div>
       </div>
@@ -288,4 +289,3 @@ const Navbar = ({ onToggleSidebar, title = 'Dashboard' }) => {
 };
 
 export default Navbar;
-

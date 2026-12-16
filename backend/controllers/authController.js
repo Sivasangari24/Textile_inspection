@@ -7,19 +7,33 @@ const generateToken = (id) => {
   });
 };
 
-exports.register = async (req, res) => {
+exports.register = async (req, res, next) => {
   try {
     const { User } = getModels();
     const { name, email, password, role, department, phone } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || !name.trim() || !email || !email.trim() || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide name, email and password',
       });
     }
 
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address',
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters long',
+      });
+    }
+
+    const existingUser = await User.findOne({ email: email.trim().toLowerCase() });
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -27,11 +41,14 @@ exports.register = async (req, res) => {
       });
     }
 
+    const allowedRoles = ['Admin', 'Quality Inspector', 'Production Manager'];
+    const assignedRole = allowedRoles.includes(role) ? role : 'Quality Inspector';
+
     const user = await User.create({
-      name,
-      email: email.toLowerCase(),
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
       password,
-      role: role || 'Quality Inspector',
+      role: assignedRole,
       department: department || 'Textile Quality Assurance',
       phone: phone || '',
     });
@@ -51,31 +68,45 @@ exports.register = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('Register error:', err);
-    res.status(500).json({
-      success: false,
-      message: err.message || 'Server error during registration',
-    });
+    next(err);
   }
 };
 
-exports.login = async (req, res) => {
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+exports.login = async (req, res, next) => {
   try {
     const { User } = getModels();
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+    if (!cleanEmail) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide both email and password',
+        message: 'Email address is required.',
       });
     }
 
-    let user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid email address.',
+      });
+    }
+
+    if (!password || typeof password !== 'string' || password.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password is required.',
+      });
+    }
+
+    const user = await User.findOne({ email: cleanEmail }).select('+password');
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password credentials',
+        message: 'No registered account found with this email address.',
       });
     }
 
@@ -83,7 +114,7 @@ exports.login = async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password credentials',
+        message: 'Incorrect password. Please verify your password and try again.',
       });
     }
 
@@ -102,27 +133,30 @@ exports.login = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('Login error:', err);
-    res.status(500).json({
-      success: false,
-      message: err.message || 'Server error during login',
-    });
+    next(err);
   }
 };
 
-exports.getMe = async (req, res) => {
+exports.getMe = async (req, res, next) => {
   try {
     const { User } = getModels();
     const user = await User.findById(req.user.id || req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
     res.json({
       success: true,
-      user,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        department: user.department,
+        phone: user.phone || '',
+      },
     });
   } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: 'Error retrieving user profile',
-    });
+    next(err);
   }
 };
 

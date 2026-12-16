@@ -3,17 +3,14 @@ import {
   Layers,
   Plus,
   Search,
-  Filter,
   Eye,
   Edit2,
   Trash2,
-  CheckCircle2,
-  XCircle,
-  Clock,
   AlertCircle,
-  TrendingUp,
+  RotateCcw,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import YarnInspectionModal from './YarnInspectionModal';
 import Modal from '../../components/Modal';
 
@@ -26,16 +23,21 @@ const YARN_TYPES = [
   'Filament Yarn',
   'Texturized Yarn',
   'Slub Yarn',
+  'Melange Yarn',
 ];
 
 const STATUS_FILTERS = ['All Statuses', 'Approved', 'Rejected', 'Pending'];
 
 const YarnInspectionList = () => {
+  const { showToast } = useAuth();
   const [yarnRecords, setYarnRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Statuses');
   const [typeFilter, setTypeFilter] = useState('All Types');
+  const [lotFilter, setLotFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -51,6 +53,9 @@ const YarnInspectionList = () => {
       if (search) params.search = search;
       if (statusFilter !== 'All Statuses') params.status = statusFilter;
       if (typeFilter !== 'All Types') params.yarnType = typeFilter;
+      if (lotFilter) params.lotNumber = lotFilter;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
 
       const res = await api.get('/yarn-inspections', { params });
       if (res.data?.success) {
@@ -58,6 +63,7 @@ const YarnInspectionList = () => {
       }
     } catch (err) {
       console.error('Failed to load yarn inspections:', err);
+      showToast('Failed to load yarn inspection records.', 'error');
     } finally {
       setLoading(false);
     }
@@ -68,21 +74,34 @@ const YarnInspectionList = () => {
       fetchYarnRecords();
     }, 250);
     return () => clearTimeout(delayDebounce);
-  }, [search, statusFilter, typeFilter]);
+  }, [search, statusFilter, typeFilter, lotFilter, startDate, endDate]);
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setStatusFilter('All Statuses');
+    setTypeFilter('All Types');
+    setLotFilter('');
+    setStartDate('');
+    setEndDate('');
+  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteCandidate) return;
     setActionLoading(true);
     try {
       await api.delete(`/yarn-inspections/${deleteCandidate._id}`);
+      showToast(`Yarn inspection ${deleteCandidate.yarnInspectionId} deleted.`, 'info');
       setDeleteCandidate(null);
       fetchYarnRecords();
     } catch (err) {
-      alert(err.response?.data?.message || 'Error deleting yarn record.');
+      showToast(err.response?.data?.message || 'Error deleting yarn record.', 'error');
     } finally {
       setActionLoading(false);
     }
   };
+
+  const hasFilters =
+    search || statusFilter !== 'All Statuses' || typeFilter !== 'All Types' || lotFilter || startDate || endDate;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -116,16 +135,25 @@ const YarnInspectionList = () => {
           <input
             type="text"
             className="form-control"
-            placeholder="Search by Yarn ID, material, lot or supplier..."
+            placeholder="Search Yarn ID, material, count or supplier..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+          <input
+            type="text"
+            className="form-control"
+            style={{ width: '140px' }}
+            placeholder="Filter Lot/Batch..."
+            value={lotFilter}
+            onChange={(e) => setLotFilter(e.target.value)}
+          />
+
           <select
             className="form-select"
-            style={{ width: 'auto', minWidth: '160px' }}
+            style={{ width: 'auto', minWidth: '150px' }}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
           >
@@ -138,7 +166,7 @@ const YarnInspectionList = () => {
 
           <select
             className="form-select"
-            style={{ width: 'auto', minWidth: '160px' }}
+            style={{ width: 'auto', minWidth: '140px' }}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -148,6 +176,30 @@ const YarnInspectionList = () => {
               </option>
             ))}
           </select>
+
+          <input
+            type="date"
+            className="form-control"
+            style={{ width: 'auto' }}
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            title="Filter From Date"
+          />
+          <input
+            type="date"
+            className="form-control"
+            style={{ width: 'auto' }}
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            title="Filter To Date"
+          />
+
+          {hasFilters && (
+            <button onClick={handleClearFilters} className="btn btn-secondary btn-sm" title="Reset Filters">
+              <RotateCcw size={14} />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -181,7 +233,9 @@ const YarnInspectionList = () => {
                     <Layers size={40} style={{ margin: '0 auto 12px', display: 'block', opacity: 0.3 }} />
                     <div style={{ fontWeight: '600', fontSize: '15px' }}>No yarn inspection records found</div>
                     <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                      Click "New Yarn Inspection" to test incoming yarn lots before warping & weaving.
+                      {hasFilters
+                        ? 'Try clearing your date, lot, or status filters.'
+                        : 'Click "New Yarn Inspection" to test incoming yarn lots before warping & weaving.'}
                     </div>
                   </td>
                 </tr>
@@ -192,6 +246,11 @@ const YarnInspectionList = () => {
                       <div style={{ fontWeight: '700', color: '#1e1b4b', fontFamily: 'monospace', fontSize: '13px' }}>
                         {y.yarnInspectionId}
                       </div>
+                      {y.images?.length > 0 && (
+                        <div style={{ fontSize: '11px', color: '#6366f1' }}>
+                          {y.images.length} photo(s)
+                        </div>
+                      )}
                     </td>
 
                     <td>
@@ -213,7 +272,7 @@ const YarnInspectionList = () => {
 
                     <td>
                       <div style={{ fontSize: '13px', fontWeight: '600', color: '#0f172a' }}>{y.supplierName}</div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>{y.supplierDetails || 'Approved Mill'}</div>
+                      <div style={{ fontSize: '11px', color: '#64748b' }}>{y.supplierDetails || 'Supplier Mill'}</div>
                     </td>
 
                     <td>
@@ -221,7 +280,7 @@ const YarnInspectionList = () => {
                         {y.yarnStrength} cN/tex
                       </div>
                       <div style={{ fontSize: '11px', color: '#64748b' }}>
-                        {y.yarnUniformity}% CVm • H:{y.hairinessIndex}
+                        {y.yarnUniformity}% CVm{y.hairinessIndex ? ` • H:${y.hairinessIndex}` : ''}
                       </div>
                     </td>
 
@@ -296,12 +355,17 @@ const YarnInspectionList = () => {
                 <div style={{ fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>{viewingItem.yarnMaterial}</div>
               </div>
               <div>
-                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Yarn Count</span>
-                <div style={{ fontSize: '15px', fontWeight: '600', color: '#4f46e5' }}>{viewingItem.yarnCount}</div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Yarn Count & Colour</span>
+                <div style={{ fontSize: '15px', fontWeight: '600', color: '#4f46e5' }}>
+                  {viewingItem.yarnCount} • {viewingItem.yarnColor}
+                </div>
               </div>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Supplier</span>
                 <div style={{ fontSize: '14px', fontWeight: '600' }}>{viewingItem.supplierName}</div>
+                {viewingItem.supplierDetails && (
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>{viewingItem.supplierDetails}</div>
+                )}
               </div>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Lot / Batch No</span>
@@ -332,6 +396,31 @@ const YarnInspectionList = () => {
                 <p style={{ fontSize: '13px', color: '#334155', backgroundColor: '#fffbeb', padding: '10px', borderRadius: '8px', marginTop: '4px', border: '1px solid #fef3c7' }}>
                   {viewingItem.inspectorRemarks}
                 </p>
+              </div>
+            )}
+
+            {viewingItem.images && viewingItem.images.length > 0 && (
+              <div>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>
+                  Yarn Inspection Photos ({viewingItem.images.length}):
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  {viewingItem.images.map((src, idx) => (
+                    <a key={idx} href={src} target="_blank" rel="noreferrer">
+                      <img
+                        src={src}
+                        alt={`Yarn Inspection ${idx + 1}`}
+                        style={{
+                          width: '96px',
+                          height: '96px',
+                          objectFit: 'cover',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                        }}
+                      />
+                    </a>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -392,4 +481,3 @@ const YarnInspectionList = () => {
 };
 
 export default YarnInspectionList;
-

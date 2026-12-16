@@ -44,52 +44,107 @@ const QualityInspectionSchema = new mongoose.Schema(
       required: [true, 'Inspected fabric length (meters) is required'],
       min: [1, 'Length must be greater than 0'],
     },
+    fabricWidthInches: {
+      type: Number,
+      required: [true, 'Fabric width (inches) is required'],
+      min: [10, 'Fabric width must be at least 10 inches'],
+      default: 58,
+    },
     measuredGSM: {
       type: Number,
       required: [true, 'Measured fabric weight (GSM) is required'],
       min: [10, 'GSM must be at least 10'],
     },
-    // Quality Parameters
+    // Quality Physical & Chemical Parameters
     tensileStrength: {
       type: Number,
-      default: 320, // in Newtons
-      comment: 'Warp/Weft tensile strength in Newtons',
+      required: [true, 'Tensile strength (Newtons) is required'],
+      min: [1, 'Tensile strength must be positive'],
     },
     colorFastness: {
       type: Number,
-      default: 4.5, // 1 to 5 scale
-      min: 1,
-      max: 5,
+      required: [true, 'Color fastness grade is required'],
+      min: [1, 'Color fastness must be between 1 and 5'],
+      max: [5, 'Color fastness must be between 1 and 5'],
     },
     shrinkagePercent: {
       type: Number,
-      default: 1.8, // percentage, e.g. 1.8%
+      required: [true, 'Shrinkage percentage is required'],
+      min: [0, 'Shrinkage cannot be negative'],
     },
+    // Defect Categories (for Dashboard Telemetry)
     warpDefects: {
       type: Number,
       default: 0,
-      comment: 'Count of broken ends, missing yarn, loose ends',
+      min: 0,
     },
     weftDefects: {
       type: Number,
       default: 0,
-      comment: 'Count of broken picks, double picks, slubs',
+      min: 0,
     },
     stainDefects: {
       type: Number,
       default: 0,
-      comment: 'Count of oil stains, dirt marks, dye patches',
+      min: 0,
+    },
+    // ASTM D5430 4-Point Defect Length Counts
+    defects1Pt: {
+      type: Number,
+      default: 0,
+      min: 0,
+      comment: 'Defects <= 3 inches (1 penalty point each)',
+    },
+    defects2Pt: {
+      type: Number,
+      default: 0,
+      min: 0,
+      comment: 'Defects > 3 to 6 inches (2 penalty points each)',
+    },
+    defects3Pt: {
+      type: Number,
+      default: 0,
+      min: 0,
+      comment: 'Defects > 6 to 9 inches (3 penalty points each)',
+    },
+    defects4Pt: {
+      type: Number,
+      default: 0,
+      min: 0,
+      comment: 'Defects > 9 inches or holes (4 penalty points each)',
+    },
+    totalPenaltyPoints: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     fourPointScore: {
       type: Number,
-      default: 12,
-      comment: 'ASTM D5430 4-Point System score per 100 sq yds',
+      default: 0,
+      min: 0,
+      comment: 'Calculated ASTM D5430 points per 100 sq yds',
+    },
+    // Configurable Acceptance Limits
+    maxAllowedScore: {
+      type: Number,
+      default: 28,
+      min: [1, 'Acceptance limit must be at least 1'],
+    },
+    maxShrinkageLimit: {
+      type: Number,
+      default: 3.0,
+      min: [0.1, 'Shrinkage limit must be positive'],
+    },
+    minColorFastnessLimit: {
+      type: Number,
+      default: 3.5,
+      min: 1,
+      max: 5,
     },
     result: {
       type: String,
       enum: ['Pass', 'Fail'],
       required: [true, 'Inspection result is required'],
-      default: 'Pass',
     },
     qualityRemarks: {
       type: String,
@@ -98,7 +153,7 @@ const QualityInspectionSchema = new mongoose.Schema(
     },
     images: [
       {
-        type: String, // file path, URL or base64 string
+        type: String, // Stored file path (/uploads/...) from manual inspection upload
       },
     ],
     createdBy: {
@@ -112,4 +167,3 @@ const QualityInspectionSchema = new mongoose.Schema(
 );
 
 module.exports = mongoose.model('QualityInspection', QualityInspectionSchema);
-

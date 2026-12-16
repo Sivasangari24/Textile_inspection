@@ -1,4 +1,5 @@
 const getModels = require('../models/getStore');
+const { buildDateRangeFilter } = require('../utils/queryHelpers');
 
 const generateUniqueBatchId = async () => {
   const { Production } = getModels();
@@ -15,19 +16,29 @@ const generateUniqueBatchId = async () => {
   return candidateId;
 };
 
-exports.getNextBatchId = async (req, res) => {
+exports.getNextBatchId = async (req, res, next) => {
   try {
     const nextId = await generateUniqueBatchId();
     res.json({ success: true, nextId });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.getProductions = async (req, res) => {
+exports.getProductions = async (req, res, next) => {
   try {
     const { Production } = getModels();
-    const { search, status, fabricType, sort = '-createdAt', page = 1, limit = 50 } = req.query;
+    const {
+      search,
+      status,
+      fabricType,
+      batchId,
+      startDate,
+      endDate,
+      sort = '-createdAt',
+      page = 1,
+      limit = 50,
+    } = req.query;
 
     const query = {};
     if (status && status !== 'All Statuses' && status !== 'all') {
@@ -35,6 +46,13 @@ exports.getProductions = async (req, res) => {
     }
     if (fabricType && fabricType !== 'All Types' && fabricType !== 'all') {
       query.fabricType = fabricType;
+    }
+    if (batchId && batchId !== 'all') {
+      query.batchId = { $regex: batchId, $options: 'i' };
+    }
+    const dateRange = buildDateRangeFilter(startDate, endDate);
+    if (dateRange) {
+      query.productionDate = dateRange;
     }
     if (search) {
       query.$or = [
@@ -45,13 +63,13 @@ exports.getProductions = async (req, res) => {
       ];
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
     const total = await Production.countDocuments(query);
 
     const productions = await Production.find(query)
       .sort(sort)
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(parseInt(limit, 10))
       .populate('createdBy', 'name email');
 
     res.json({
@@ -61,14 +79,14 @@ exports.getProductions = async (req, res) => {
       data: productions,
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.getProductionById = async (req, res) => {
+exports.getProductionById = async (req, res, next) => {
   try {
     const { Production, QualityInspection } = getModels();
-    const production = await Production.findById(req.params.id);
+    const production = await Production.findById(req.params.id).populate('createdBy', 'name email');
     if (!production) {
       return res.status(404).json({ success: false, message: 'Production record not found' });
     }
@@ -81,11 +99,11 @@ exports.getProductionById = async (req, res) => {
       inspections,
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.createProduction = async (req, res) => {
+exports.createProduction = async (req, res, next) => {
   try {
     const { Production } = getModels();
     let {
@@ -105,6 +123,22 @@ exports.createProduction = async (req, res) => {
       remarks,
     } = req.body;
 
+    if (!fabricName || !fabricName.trim()) {
+      return res.status(400).json({ success: false, message: 'Fabric name is required' });
+    }
+    if (!yarnDetails || !yarnDetails.trim()) {
+      return res.status(400).json({ success: false, message: 'Yarn material details are required' });
+    }
+    if (!quantityProduced || Number(quantityProduced) <= 0) {
+      return res.status(400).json({ success: false, message: 'Quantity produced must be greater than 0' });
+    }
+    if (!fabricGSM || Number(fabricGSM) < 20 || Number(fabricGSM) > 1000) {
+      return res.status(400).json({ success: false, message: 'Fabric weight (GSM) must be between 20 and 1000' });
+    }
+    if (!color || !color.trim() || !rollWidth || !rollWidth.trim()) {
+      return res.status(400).json({ success: false, message: 'Fabric colour and roll width details are required' });
+    }
+
     if (!batchId || batchId.trim() === '') {
       batchId = await generateUniqueBatchId();
     } else {
@@ -120,15 +154,15 @@ exports.createProduction = async (req, res) => {
 
     const production = await Production.create({
       batchId,
-      fabricName,
-      fabricType,
-      yarnDetails,
-      yarnLotNumber,
+      fabricName: fabricName.trim(),
+      fabricType: fabricType || 'Cotton Twill',
+      yarnDetails: yarnDetails.trim(),
+      yarnLotNumber: yarnLotNumber ? yarnLotNumber.trim() : '',
       productionDate: productionDate || Date.now(),
       quantityProduced: Number(quantityProduced),
       fabricGSM: Number(fabricGSM),
-      color,
-      rollWidth,
+      color: color.trim(),
+      rollWidth: rollWidth.trim(),
       status: status || 'Completed',
       loomMachineNo: loomMachineNo || 'Loom-01',
       productionSupervisor: productionSupervisor || req.user?.name || '',
@@ -142,15 +176,11 @@ exports.createProduction = async (req, res) => {
       data: production,
     });
   } catch (err) {
-    console.error('Create production error:', err);
-    res.status(400).json({
-      success: false,
-      message: err.message || 'Error creating production record',
-    });
+    next(err);
   }
 };
 
-exports.updateProduction = async (req, res) => {
+exports.updateProduction = async (req, res, next) => {
   try {
     const { Production } = getModels();
     let production = await Production.findById(req.params.id);
@@ -169,6 +199,13 @@ exports.updateProduction = async (req, res) => {
       req.body.batchId = req.body.batchId.toUpperCase();
     }
 
+    if (req.body.quantityProduced !== undefined) {
+      req.body.quantityProduced = Number(req.body.quantityProduced);
+    }
+    if (req.body.fabricGSM !== undefined) {
+      req.body.fabricGSM = Number(req.body.fabricGSM);
+    }
+
     production = await Production.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
       runValidators: true,
@@ -180,11 +217,11 @@ exports.updateProduction = async (req, res) => {
       data: production,
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
-exports.deleteProduction = async (req, res) => {
+exports.deleteProduction = async (req, res, next) => {
   try {
     const { Production, QualityInspection } = getModels();
     const production = await Production.findById(req.params.id);
@@ -200,6 +237,6 @@ exports.deleteProduction = async (req, res) => {
       message: 'Production record and associated inspections deleted successfully',
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };

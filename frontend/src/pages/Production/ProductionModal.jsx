@@ -1,12 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Sparkles,
-  Factory,
-  Save,
-  RotateCw,
-} from 'lucide-react';
+import { Save, RotateCw } from 'lucide-react';
 import Modal from '../../components/Modal';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 const FABRIC_TYPES = [
   'Cotton Twill',
@@ -32,6 +28,7 @@ const STATUS_OPTIONS = [
 
 const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => {
   const isEdit = !!initialData;
+  const { user, showToast } = useAuth();
 
   const [formData, setFormData] = useState({
     batchId: '',
@@ -40,20 +37,19 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
     yarnDetails: '',
     yarnLotNumber: '',
     productionDate: new Date().toISOString().split('T')[0],
-    quantityProduced: 2500,
-    fabricGSM: 180,
-    color: 'Navy Blue',
-    rollWidth: '58 inches (148 cm)',
+    quantityProduced: '',
+    fabricGSM: '',
+    color: '',
+    rollWidth: '',
     status: 'Completed',
-    loomMachineNo: 'Loom-01',
-    productionSupervisor: '',
+    loomMachineNo: '',
+    productionSupervisor: user?.name || '',
     remarks: '',
   });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Fetch next suggested batch ID when creating new
   const fetchNextId = async () => {
     try {
       const res = await api.get('/production/next-id');
@@ -76,13 +72,13 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
         productionDate: initialData.productionDate
           ? new Date(initialData.productionDate).toISOString().split('T')[0]
           : new Date().toISOString().split('T')[0],
-        quantityProduced: initialData.quantityProduced || 1000,
-        fabricGSM: initialData.fabricGSM || 150,
+        quantityProduced: initialData.quantityProduced ?? '',
+        fabricGSM: initialData.fabricGSM ?? '',
         color: initialData.color || '',
         rollWidth: initialData.rollWidth || '',
         status: initialData.status || 'Completed',
-        loomMachineNo: initialData.loomMachineNo || 'Loom-01',
-        productionSupervisor: initialData.productionSupervisor || '',
+        loomMachineNo: initialData.loomMachineNo || '',
+        productionSupervisor: initialData.productionSupervisor || user?.name || '',
         remarks: initialData.remarks || '',
       });
     } else {
@@ -93,16 +89,16 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
         yarnDetails: '',
         yarnLotNumber: '',
         productionDate: new Date().toISOString().split('T')[0],
-        quantityProduced: 2500,
-        fabricGSM: 180,
-        color: 'Navy Blue',
-        rollWidth: '58 inches (148 cm)',
+        quantityProduced: '',
+        fabricGSM: '',
+        color: '',
+        rollWidth: '',
         status: 'Completed',
-        loomMachineNo: 'Loom-01',
-        productionSupervisor: '',
+        loomMachineNo: '',
+        productionSupervisor: user?.name || '',
         remarks: '',
       });
-      fetchNextId();
+      if (isOpen) fetchNextId();
     }
     setError('');
   }, [initialData, isOpen]);
@@ -112,33 +108,51 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
     setError('');
 
     if (!formData.fabricName.trim()) {
-      setError('Fabric name is required');
+      setError('Fabric name is required.');
       return;
     }
     if (!formData.yarnDetails.trim()) {
-      setError('Yarn material details are required');
+      setError('Yarn material details are required.');
+      return;
+    }
+    if (!formData.quantityProduced || Number(formData.quantityProduced) <= 0) {
+      setError('Quantity produced (meters) must be greater than 0.');
+      return;
+    }
+    if (!formData.fabricGSM || Number(formData.fabricGSM) < 20 || Number(formData.fabricGSM) > 1000) {
+      setError('Fabric weight (GSM) must be between 20 and 1000.');
       return;
     }
     if (!formData.color.trim()) {
-      setError('Color is required');
+      setError('Fabric colour is required.');
       return;
     }
     if (!formData.rollWidth.trim()) {
-      setError('Roll width / size details are required');
+      setError('Roll width / size details are required.');
       return;
     }
 
     setLoading(true);
     try {
+      const payload = {
+        ...formData,
+        quantityProduced: Number(formData.quantityProduced),
+        fabricGSM: Number(formData.fabricGSM),
+      };
+
       if (isEdit) {
-        await api.put(`/production/${initialData._id}`, formData);
+        await api.put(`/production/${initialData._id}`, payload);
+        showToast(`Production batch ${formData.batchId} updated.`, 'success');
       } else {
-        await api.post('/production', formData);
+        await api.post('/production', payload);
+        showToast(`Production batch ${formData.batchId} created.`, 'success');
       }
       onSuccess();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || 'Error saving production batch record.');
+      const msg = err.response?.data?.message || 'Error saving production batch record.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -160,11 +174,8 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
 
       <form onSubmit={handleSubmit}>
         <div className="form-row">
-          {/* Unique Batch ID */}
           <div className="form-group">
-            <label className="form-label">
-              Production / Batch ID *
-            </label>
+            <label className="form-label">Production / Batch ID *</label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
                 type="text"
@@ -188,7 +199,6 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
             </div>
           </div>
 
-          {/* Fabric Type */}
           <div className="form-group">
             <label className="form-label">Fabric Type *</label>
             <select
@@ -206,7 +216,6 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
           </div>
         </div>
 
-        {/* Fabric Name */}
         <div className="form-group">
           <label className="form-label">Fabric Name / Trade Title *</label>
           <input
@@ -219,7 +228,6 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
           />
         </div>
 
-        {/* Yarn Material Details & Yarn Lot Number */}
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
             <label className="form-label">Yarn Material & Composition Details *</label>
@@ -238,14 +246,13 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
             <input
               type="text"
               className="form-control"
-              placeholder="LOT-GZ-8821"
+              placeholder="e.g. LOT-GZ-8821"
               value={formData.yarnLotNumber}
               onChange={(e) => setFormData({ ...formData, yarnLotNumber: e.target.value })}
             />
           </div>
         </div>
 
-        {/* Quantity, GSM, Color, Roll Width */}
         <div className="form-row">
           <div className="form-group">
             <label className="form-label">Quantity Produced (Meters) *</label>
@@ -253,8 +260,9 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
               type="number"
               className="form-control"
               min="1"
+              placeholder="e.g. 2500"
               value={formData.quantityProduced}
-              onChange={(e) => setFormData({ ...formData, quantityProduced: Number(e.target.value) })}
+              onChange={(e) => setFormData({ ...formData, quantityProduced: e.target.value })}
               required
             />
           </div>
@@ -266,8 +274,9 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
               className="form-control"
               min="20"
               max="1000"
+              placeholder="e.g. 180"
               value={formData.fabricGSM}
-              onChange={(e) => setFormData({ ...formData, fabricGSM: Number(e.target.value) })}
+              onChange={(e) => setFormData({ ...formData, fabricGSM: e.target.value })}
               required
             />
           </div>
@@ -297,7 +306,6 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
           </div>
         </div>
 
-        {/* Production Date, Loom Machine, Status, Supervisor */}
         <div className="form-row">
           <div className="form-group">
             <label className="form-label">Production Date *</label>
@@ -348,7 +356,6 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
           </div>
         </div>
 
-        {/* Remarks */}
         <div className="form-group">
           <label className="form-label">Production & Finish Remarks</label>
           <textarea
@@ -360,7 +367,6 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
           />
         </div>
 
-        {/* Modal Footer Controls */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #f1f5f9' }}>
           <button
             type="button"
@@ -385,4 +391,3 @@ const ProductionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => 
 };
 
 export default ProductionModal;
-

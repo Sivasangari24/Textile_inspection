@@ -68,20 +68,6 @@ const Logo = ({ size = 'md', showText = true, light = false }) => {
             }}
           >
             <span>TEX<span style={{ color: '#818cf8' }}>QMS</span></span>
-            <span
-              style={{
-                fontSize: '10px',
-                padding: '2px 6px',
-                borderRadius: '4px',
-                backgroundColor: light ? '#ede9fe' : 'rgba(99, 102, 241, 0.25)',
-                color: light ? '#6366f1' : '#a5b4fc',
-                fontWeight: '700',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
-            >
-              PRO
-            </span>
           </div>
           <span
             style={{

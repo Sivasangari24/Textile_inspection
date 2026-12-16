@@ -8,9 +8,10 @@ const {
   deleteProduction,
   getNextBatchId,
 } = require('../controllers/productionController');
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 
 router.use(protect);
+router.use(authorize('Admin', 'Quality Inspector', 'Production Manager'));
 
 router.get('/next-id', getNextBatchId);
 router.route('/').get(getProductions).post(createProduction);

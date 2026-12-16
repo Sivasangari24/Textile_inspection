@@ -100,6 +100,11 @@ const YarnInspectionSchema = new mongoose.Schema(
       required: [true, 'Inspector name is required'],
       trim: true,
     },
+    images: [
+      {
+        type: String, // Stored file path (/uploads/...) for yarn inspection images
+      },
+    ],
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

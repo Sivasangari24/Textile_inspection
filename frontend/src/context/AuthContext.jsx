@@ -51,11 +51,18 @@ export const AuthProvider = ({ children }) => {
   // Login handler
   const login = async (email, password, rememberMe = true) => {
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const res = await api.post('/auth/login', { email: normalizedEmail, password });
       const { token: receivedToken, user: receivedUser } = res.data;
 
       setToken(receivedToken);
       setUser(receivedUser);
+
+      // Ensure old storage is cleared before saving to the chosen persistence mode
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      sessionStorage.removeItem('token');
+      sessionStorage.removeItem('user');
 
       if (rememberMe) {
         localStorage.setItem('token', receivedToken);
@@ -77,7 +84,12 @@ export const AuthProvider = ({ children }) => {
   // Register handler
   const register = async (userData) => {
     try {
-      const res = await api.post('/auth/register', userData);
+      const sanitizedPayload = {
+        ...userData,
+        name: userData.name.trim(),
+        email: userData.email.trim().toLowerCase(),
+      };
+      const res = await api.post('/auth/register', sanitizedPayload);
       const { token: receivedToken, user: receivedUser } = res.data;
 
       setToken(receivedToken);

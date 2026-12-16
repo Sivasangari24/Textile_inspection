@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Printer,
-  ShieldCheck,
-  CheckCircle2,
-  XCircle,
-  FileText,
-  Calendar,
-  User,
-} from 'lucide-react';
+import { Printer } from 'lucide-react';
 import Modal from '../../components/Modal';
 import Logo from '../../components/Logo';
 
@@ -19,6 +11,9 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
   };
 
   const isPassed = inspection.result === 'Pass';
+  const maxScore = inspection.maxAllowedScore ?? 28;
+  const maxShrinkage = inspection.maxShrinkageLimit ?? 3.0;
+  const minFastness = inspection.minColorFastnessLimit ?? 3.5;
 
   return (
     <Modal
@@ -26,7 +21,7 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
       onClose={onClose}
       title="Official Fabric Inspection Certificate"
       subtitle="Standard ASTM D5430 Mill QA Audit Document"
-      maxWidth="750px"
+      maxWidth="760px"
     >
       <div
         id="printable-certificate"
@@ -79,7 +74,7 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
             pointerEvents: 'none',
           }}
         >
-          {isPassed ? '✓ APPROVED' : '✕ REJECTED'}
+          {isPassed ? '✓ PASS' : '✕ FAIL'}
         </div>
 
         {/* Fabric & Batch Details Grid */}
@@ -97,81 +92,86 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
             <span style={{ fontSize: '13px', fontWeight: '600', color: '#4f46e5' }}>{inspection.fabricType}</span>
           </div>
           <div>
-            <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', display: 'block' }}>Inspected Sample Length</span>
-            <span style={{ fontSize: '13px', fontWeight: '600' }}>{inspection.fabricLengthInspected} Meters</span>
+            <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', display: 'block' }}>Sample Inspected</span>
+            <span style={{ fontSize: '13px', fontWeight: '600' }}>
+              {inspection.fabricLengthInspected} Meters × {inspection.fabricWidthInches || 58}&quot; Width
+            </span>
           </div>
         </div>
 
         {/* Technical Test Matrix */}
         <div style={{ marginBottom: '20px' }}>
           <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a', marginBottom: '8px' }}>
-            ASTM Technical Test Results:
+            ASTM Technical Test Results & Configured Acceptance Criteria:
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
             <thead>
               <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
                 <th style={{ padding: '8px 12px', textAlign: 'left' }}>Parameter</th>
                 <th style={{ padding: '8px 12px', textAlign: 'left' }}>Measured Value</th>
-                <th style={{ padding: '8px 12px', textAlign: 'left' }}>Standard Tolerance</th>
-                <th style={{ padding: '8px 12px', textAlign: 'left' }}>Verdict</th>
+                <th style={{ padding: '8px 12px', textAlign: 'left' }}>Configured Limit</th>
+                <th style={{ padding: '8px 12px', textAlign: 'left' }}>Status</th>
               </tr>
             </thead>
             <tbody>
               <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                 <td style={{ padding: '8px 12px' }}>Fabric Weight (GSM)</td>
                 <td style={{ padding: '8px 12px', fontWeight: '600' }}>{inspection.measuredGSM} g/m²</td>
-                <td style={{ padding: '8px 12px', color: '#64748b' }}>±5% Nominal GSM</td>
-                <td style={{ padding: '8px 12px', color: '#059669', fontWeight: '700' }}>PASS</td>
+                <td style={{ padding: '8px 12px', color: '#64748b' }}>Batch Spec Reference</td>
+                <td style={{ padding: '8px 12px', color: '#059669', fontWeight: '700' }}>RECORDED</td>
               </tr>
               <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                 <td style={{ padding: '8px 12px' }}>Tensile Strength</td>
                 <td style={{ padding: '8px 12px', fontWeight: '600' }}>{inspection.tensileStrength} N</td>
-                <td style={{ padding: '8px 12px', color: '#64748b' }}>&gt; 280 N</td>
-                <td style={{ padding: '8px 12px', color: inspection.tensileStrength >= 280 ? '#059669' : '#dc2626', fontWeight: '700' }}>
-                  {inspection.tensileStrength >= 280 ? 'PASS' : 'FAIL'}
+                <td style={{ padding: '8px 12px', color: '#64748b' }}>&ge; 250 N</td>
+                <td style={{ padding: '8px 12px', color: inspection.tensileStrength >= 250 ? '#059669' : '#dc2626', fontWeight: '700' }}>
+                  {inspection.tensileStrength >= 250 ? 'PASS' : 'FAIL'}
                 </td>
               </tr>
               <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                 <td style={{ padding: '8px 12px' }}>Dimensional Shrinkage</td>
                 <td style={{ padding: '8px 12px', fontWeight: '600' }}>{inspection.shrinkagePercent}%</td>
-                <td style={{ padding: '8px 12px', color: '#64748b' }}>&lt; 3.0% Max</td>
-                <td style={{ padding: '8px 12px', color: inspection.shrinkagePercent <= 3.0 ? '#059669' : '#dc2626', fontWeight: '700' }}>
-                  {inspection.shrinkagePercent <= 3.0 ? 'PASS' : 'FAIL'}
+                <td style={{ padding: '8px 12px', color: '#64748b' }}>&le; {maxShrinkage}%</td>
+                <td style={{ padding: '8px 12px', color: inspection.shrinkagePercent <= maxShrinkage ? '#059669' : '#dc2626', fontWeight: '700' }}>
+                  {inspection.shrinkagePercent <= maxShrinkage ? 'PASS' : 'FAIL'}
                 </td>
               </tr>
               <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                 <td style={{ padding: '8px 12px' }}>Color Fastness to Wash</td>
                 <td style={{ padding: '8px 12px', fontWeight: '600' }}>Grade {inspection.colorFastness} / 5</td>
-                <td style={{ padding: '8px 12px', color: '#64748b' }}>Grade &gt;= 3.5</td>
-                <td style={{ padding: '8px 12px', color: inspection.colorFastness >= 3.5 ? '#059669' : '#dc2626', fontWeight: '700' }}>
-                  {inspection.colorFastness >= 3.5 ? 'PASS' : 'FAIL'}
+                <td style={{ padding: '8px 12px', color: '#64748b' }}>&ge; Grade {minFastness}</td>
+                <td style={{ padding: '8px 12px', color: inspection.colorFastness >= minFastness ? '#059669' : '#dc2626', fontWeight: '700' }}>
+                  {inspection.colorFastness >= minFastness ? 'PASS' : 'FAIL'}
                 </td>
               </tr>
               <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
                 <td style={{ padding: '8px 12px' }}>ASTM 4-Point Score</td>
-                <td style={{ padding: '8px 12px', fontWeight: '700', color: inspection.fourPointScore <= 28 ? '#059669' : '#dc2626' }}>
-                  {inspection.fourPointScore} pts / 100 yd²
+                <td style={{ padding: '8px 12px', fontWeight: '700', color: inspection.fourPointScore <= maxScore ? '#059669' : '#dc2626' }}>
+                  {inspection.fourPointScore} pts / 100 yd² ({inspection.totalPenaltyPoints || 0} raw pts)
                 </td>
-                <td style={{ padding: '8px 12px', color: '#64748b' }}>&lt; 28 pts / 100 yd²</td>
-                <td style={{ padding: '8px 12px', color: inspection.fourPointScore <= 28 ? '#059669' : '#dc2626', fontWeight: '700' }}>
-                  {inspection.fourPointScore <= 28 ? 'PASS' : 'FAIL'}
+                <td style={{ padding: '8px 12px', color: '#64748b' }}>&le; {maxScore} pts / 100 yd²</td>
+                <td style={{ padding: '8px 12px', color: inspection.fourPointScore <= maxScore ? '#059669' : '#dc2626', fontWeight: '700' }}>
+                  {inspection.fourPointScore <= maxScore ? 'PASS' : 'FAIL'}
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        {/* Flaws Summary */}
-        <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: '#475569', marginBottom: '16px' }}>
-          <span>Warp Faults: <strong>{inspection.warpDefects}</strong></span>
-          <span>•</span>
-          <span>Weft Faults: <strong>{inspection.weftDefects}</strong></span>
-          <span>•</span>
-          <span>Stains / Blemishes: <strong>{inspection.stainDefects}</strong></span>
+        {/* Defect Length & Category Summary */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '12px', color: '#475569', marginBottom: '16px' }}>
+          <span>1-Pt (&le;3&quot;): <strong>{inspection.defects1Pt || 0}</strong></span>
+          <span>2-Pt (3&quot;-6&quot;): <strong>{inspection.defects2Pt || 0}</strong></span>
+          <span>3-Pt (6&quot;-9&quot;): <strong>{inspection.defects3Pt || 0}</strong></span>
+          <span>4-Pt (&gt;9&quot;): <strong>{inspection.defects4Pt || 0}</strong></span>
+          <span>|</span>
+          <span>Warp: <strong>{inspection.warpDefects}</strong></span>
+          <span>Weft: <strong>{inspection.weftDefects}</strong></span>
+          <span>Stains: <strong>{inspection.stainDefects}</strong></span>
         </div>
 
         {/* Remarks */}
-        <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '24px' }}>
+        <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '18px' }}>
           <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#64748b' }}>
             Inspector Evaluation Remarks:
           </div>
@@ -179,6 +179,25 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
             {inspection.qualityRemarks}
           </div>
         </div>
+
+        {/* Manual Inspection Evidence Photos */}
+        {inspection.images && inspection.images.length > 0 && (
+          <div style={{ marginBottom: '18px' }}>
+            <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#64748b', marginBottom: '8px' }}>
+              Manual Visual Inspection Photos:
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+              {inspection.images.map((src, idx) => (
+                <img
+                  key={idx}
+                  src={src}
+                  alt={`Fabric Evidence ${idx + 1}`}
+                  style={{ width: '90px', height: '90px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Signatures */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', paddingTop: '16px', borderTop: '1px solid #cbd5e1' }}>
@@ -191,16 +210,16 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
           </div>
 
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '11px', color: '#64748b' }}>Secure Digital Verification</div>
+            <div style={{ fontSize: '11px', color: '#64748b' }}>Audit Record ID</div>
             <div style={{ fontSize: '10px', color: '#94a3b8', fontFamily: 'monospace' }}>
-              HASH: 8f9a2b7c4d1e-2026
+              {inspection._id}
             </div>
           </div>
         </div>
       </div>
 
       {/* Action Footer */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+      <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
         <button type="button" className="btn btn-secondary" onClick={onClose}>
           Close
         </button>
@@ -214,4 +233,3 @@ const InspectionCertificateModal = ({ isOpen, onClose, inspection }) => {
 };
 
 export default InspectionCertificateModal;
-

@@ -34,8 +34,8 @@ const Register = () => {
     if (!formData.name.trim()) errs.name = 'Full name is required';
     if (!formData.email.trim()) {
       errs.email = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      errs.email = 'Please enter a valid email';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim().toLowerCase())) {
+      errs.email = 'Please enter a valid email address';
     }
     if (!formData.password) {
       errs.password = 'Password is required';

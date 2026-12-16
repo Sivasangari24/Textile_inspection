@@ -8,10 +8,11 @@ const {
   deleteInspection,
   getNextInspectionId,
 } = require('../controllers/qualityInspectionController');
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 
 router.use(protect);
+router.use(authorize('Admin', 'Quality Inspector', 'Production Manager'));
 
 router.get('/next-id', getNextInspectionId);
 router.route('/').get(getInspections).post(upload.array('images', 5), createInspection);

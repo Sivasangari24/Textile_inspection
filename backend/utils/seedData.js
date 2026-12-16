@@ -244,7 +244,7 @@ const seedDatabase = async () => {
       },
     ]);
 
-    // 4. Create Quality Inspection Records
+    // 4. Create Sample Quality Inspection Records (clearly identified sample data)
     await targetQI.create([
       {
         inspectionId: 'INSP-2026-0001',
@@ -255,6 +255,7 @@ const seedDatabase = async () => {
         inspectionDate: new Date('2026-10-22'),
         inspectorName: 'Elena Rostova',
         fabricLengthInspected: 150,
+        fabricWidthInches: 58,
         measuredGSM: 136,
         tensileStrength: 345,
         colorFastness: 4.5,
@@ -262,9 +263,17 @@ const seedDatabase = async () => {
         warpDefects: 2,
         weftDefects: 1,
         stainDefects: 0,
-        fourPointScore: 8,
+        defects1Pt: 2,
+        defects2Pt: 1,
+        defects3Pt: 0,
+        defects4Pt: 0,
+        totalPenaltyPoints: 4,
+        fourPointScore: 1.5,
+        maxAllowedScore: 28,
+        maxShrinkageLimit: 3.0,
+        minColorFastnessLimit: 3.5,
         result: 'Pass',
-        qualityRemarks: 'Superb fabric construction. All test parameters conform to ISO 13934-1 standard. Cleared for dispatch.',
+        qualityRemarks: 'Sample audit: Superb fabric construction. All test parameters conform to ISO 13934-1 standard. Cleared for dispatch.',
         images: [],
         createdBy: inspectorUser._id,
       },
@@ -277,6 +286,7 @@ const seedDatabase = async () => {
         inspectionDate: new Date('2026-10-26'),
         inspectorName: 'Elena Rostova',
         fabricLengthInspected: 100,
+        fabricWidthInches: 32,
         measuredGSM: 382,
         tensileStrength: 620,
         colorFastness: 4.0,
@@ -284,9 +294,17 @@ const seedDatabase = async () => {
         warpDefects: 3,
         weftDefects: 2,
         stainDefects: 1,
-        fourPointScore: 14,
+        defects1Pt: 3,
+        defects2Pt: 2,
+        defects3Pt: 1,
+        defects4Pt: 0,
+        totalPenaltyPoints: 10,
+        fourPointScore: 10.3,
+        maxAllowedScore: 28,
+        maxShrinkageLimit: 3.0,
+        minColorFastnessLimit: 3.5,
         result: 'Pass',
-        qualityRemarks: 'Consistent indigo shade depth (L*a*b* delta E < 0.6). Minor selvage tension variation within tolerance.',
+        qualityRemarks: 'Sample audit: Consistent indigo shade depth. Minor selvage tension variation within tolerance.',
         images: [],
         createdBy: inspectorUser._id,
       },
@@ -299,6 +317,7 @@ const seedDatabase = async () => {
         inspectionDate: new Date('2026-10-31'),
         inspectorName: 'Elena Rostova',
         fabricLengthInspected: 80,
+        fabricWidthInches: 44,
         measuredGSM: 85,
         tensileStrength: 290,
         colorFastness: 5.0,
@@ -306,9 +325,17 @@ const seedDatabase = async () => {
         warpDefects: 0,
         weftDefects: 1,
         stainDefects: 0,
-        fourPointScore: 4,
+        defects1Pt: 1,
+        defects2Pt: 0,
+        defects3Pt: 0,
+        defects4Pt: 0,
+        totalPenaltyPoints: 1,
+        fourPointScore: 0.9,
+        maxAllowedScore: 20,
+        maxShrinkageLimit: 2.0,
+        minColorFastnessLimit: 4.0,
         result: 'Pass',
-        qualityRemarks: 'Flawless drape and silk sheen. 4-point score is 4 pts/100 sq yds, exceeding grade A couture thresholds.',
+        qualityRemarks: 'Sample audit: Flawless drape and silk sheen, exceeding grade A couture thresholds.',
         images: [],
         createdBy: inspectorUser._id,
       },
@@ -321,6 +348,7 @@ const seedDatabase = async () => {
         inspectionDate: new Date('2026-10-28'),
         inspectorName: 'Elena Rostova',
         fabricLengthInspected: 120,
+        fabricWidthInches: 58,
         measuredGSM: 215,
         tensileStrength: 260,
         colorFastness: 3.2,
@@ -328,18 +356,39 @@ const seedDatabase = async () => {
         warpDefects: 12,
         weftDefects: 9,
         stainDefects: 5,
-        fourPointScore: 36,
+        defects1Pt: 10,
+        defects2Pt: 8,
+        defects3Pt: 5,
+        defects4Pt: 9,
+        totalPenaltyPoints: 77,
+        fourPointScore: 36.4,
+        maxAllowedScore: 28,
+        maxShrinkageLimit: 3.0,
+        minColorFastnessLimit: 3.5,
         result: 'Fail',
-        qualityRemarks: 'Rejected due to severe pick bar defect, oil spots at meter 45-60, and failing shrinkage test (4.6% vs max 2.5%). Rework/downgrade recommended.',
+        qualityRemarks: 'Sample audit: Rejected due to severe pick bar defect, oil spots at meter 45-60, and failing shrinkage test (4.6% vs max 3.0%).',
         images: [],
         createdBy: inspectorUser._id,
       },
     ]);
 
-    console.log('[Seeder] Database initialized successfully!');
+    console.log('[Seeder] Database initialized successfully with sample records!');
   } catch (err) {
     console.error('[Seeder] Error during database seed:', err);
   }
 };
+
+// Support standalone execution via `npm run seed`
+if (require.main === module) {
+  const { connectDB, disconnectDB } = require('../config/db');
+  connectDB()
+    .then(() => seedDatabase())
+    .then(() => disconnectDB())
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}
 
 module.exports = seedDatabase;

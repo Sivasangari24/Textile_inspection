@@ -78,12 +78,45 @@ app.use((req, res, next) => {
   });
 });
 
-// Global Error Handler
+// Global Centralized Error Handler
 app.use((err, req, res, next) => {
   console.error('Unhandled Server Error:', err);
-  res.status(err.status || 500).json({
+
+  let statusCode = err.status || 500;
+  let message = err.message || 'Internal Server Error';
+
+  // Mongoose invalid ObjectId
+  if (err.name === 'CastError') {
+    statusCode = 400;
+    message = `Invalid identifier format for ${err.path}`;
+  }
+
+  // Mongoose duplicate key error
+  if (err.code === 11000) {
+    statusCode = 400;
+    const dupField = Object.keys(err.keyValue || {})[0] || 'field';
+    message = `Duplicate value for '${dupField}'. Please use a unique value.`;
+  }
+
+  // Mongoose validation error
+  if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = Object.values(err.errors)
+      .map((val) => val.message)
+      .join(', ');
+  }
+
+  // Multer file upload error
+  if (err.name === 'MulterError') {
+    statusCode = 400;
+    message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'Uploaded image exceeds the 10MB size limit.'
+      : err.message;
+  }
+
+  res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message,
   });
 });
 

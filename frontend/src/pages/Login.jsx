@@ -5,17 +5,17 @@ import {
   EyeOff,
   Lock,
   Mail,
-  ShieldCheck,
   Sparkles,
   ArrowRight,
-  Layers,
   CheckCircle,
-  HelpCircle,
+  Loader2,
 } from 'lucide-react';
 import Logo from '../components/Logo';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Login = () => {
   const navigate = useNavigate();
@@ -35,78 +35,97 @@ const Login = () => {
   // Forgot Password Modal State
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotError, setForgotError] = useState('');
   const [forgotStatus, setForgotStatus] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
 
   const validate = () => {
     const errors = {};
-    if (!formData.email) {
-      errors.email = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      errors.email = 'Please enter a valid email address';
+    const cleanEmail = formData.email.trim().toLowerCase();
+
+    if (!cleanEmail) {
+      errors.email = 'Email address is required.';
+    } else if (!EMAIL_REGEX.test(cleanEmail)) {
+      errors.email = 'Please enter a valid email address (e.g., name@domain.com).';
     }
 
     if (!formData.password) {
-      errors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      errors.password = 'Password must be at least 6 characters';
+      errors.password = 'Password is required.';
     }
+
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
+  const handleEmailChange = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => ({ ...prev, email: val }));
+    if (formErrors.email) {
+      setFormErrors((prev) => ({ ...prev, email: '' }));
+    }
+    if (errorMessage) setErrorMessage('');
+  };
+
+  const handleEmailBlur = () => {
+    const normalized = formData.email.trim().toLowerCase();
+    if (normalized !== formData.email) {
+      setFormData((prev) => ({ ...prev, email: normalized }));
+    }
+  };
+
+  const handlePasswordChange = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => ({ ...prev, password: val }));
+    if (formErrors.password) {
+      setFormErrors((prev) => ({ ...prev, password: '' }));
+    }
+    if (errorMessage) setErrorMessage('');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
     setErrorMessage('');
+    const normalizedEmail = formData.email.trim().toLowerCase();
+    if (normalizedEmail !== formData.email) {
+      setFormData((prev) => ({ ...prev, email: normalizedEmail }));
+    }
 
     if (!validate()) return;
 
     setLoading(true);
-    const result = await login(formData.email, formData.password, formData.rememberMe);
-    setLoading(false);
-
-    if (result.success) {
-      navigate('/', { replace: true });
-    } else {
-      setErrorMessage(result.error);
+    try {
+      const result = await login(normalizedEmail, formData.password, formData.rememberMe);
+      if (result.success) {
+        navigate('/', { replace: true });
+      } else {
+        setErrorMessage(result.error);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Quick Demo Account Auto-Fill
-  const fillDemoAccount = (role) => {
-    if (role === 'admin') {
-      setFormData({
-        email: 'admin@textile-qms.com',
-        password: 'admin123',
-        rememberMe: true,
-      });
-    } else if (role === 'inspector') {
-      setFormData({
-        email: 'inspector@textile-qms.com',
-        password: 'inspector123',
-        rememberMe: true,
-      });
-    } else if (role === 'manager') {
-      setFormData({
-        email: 'manager@textile-qms.com',
-        password: 'manager123',
-        rememberMe: true,
-      });
-    }
-    setFormErrors({});
-    setErrorMessage('');
-  };
-
-  // Handle forgot password submit
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
-    if (!forgotEmail) return;
+    setForgotError('');
+    const cleanForgot = forgotEmail.trim().toLowerCase();
+    if (!cleanForgot) {
+      setForgotError('Email address is required.');
+      return;
+    }
+    if (!EMAIL_REGEX.test(cleanForgot)) {
+      setForgotError('Please enter a valid email address.');
+      return;
+    }
+
     setForgotLoading(true);
     try {
-      const res = await api.post('/auth/forgot-password', { email: forgotEmail });
+      const res = await api.post('/auth/forgot-password', { email: cleanForgot });
       setForgotStatus(res.data.message || 'Reset link dispatched.');
     } catch (err) {
-      setForgotStatus('Error processing request. Please try again.');
+      setForgotError(err.response?.data?.message || 'Error processing request. Please try again.');
     } finally {
       setForgotLoading(false);
     }
@@ -136,7 +155,6 @@ const Login = () => {
         }}
         className="login-left-panel"
       >
-        {/* Decorative Weaving Lines Background SVG */}
         <div
           style={{
             position: 'absolute',
@@ -148,12 +166,10 @@ const Login = () => {
           }}
         />
 
-        {/* Top Logo */}
         <div style={{ position: 'relative', zIndex: 10 }}>
           <Logo size="lg" showText={true} />
         </div>
 
-        {/* Central Textile Value Prop */}
         <div style={{ position: 'relative', zIndex: 10, maxWidth: '480px' }}>
           <div
             style={{
@@ -191,11 +207,10 @@ const Login = () => {
             Enterprise quality management system engineered for textile weaving mills, yarn spinning units, and international fabric inspection standards (ASTM D5430 4-Point System).
           </p>
 
-          {/* Feature Highlights */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {[
               'Pre-production yarn tenacity, count and uniformity CV% inspection',
-              'ASTM 4-Point fabric inspection scoring with automated Pass/Fail logic',
+              'ASTM 4-Point fabric inspection scoring with configurable Pass/Fail limits',
               'Traceable batch records with GSM, roll width and defect telemetry',
             ].map((text, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -206,7 +221,6 @@ const Login = () => {
           </div>
         </div>
 
-        {/* Bottom Standards Pill */}
         <div
           style={{
             position: 'relative',
@@ -239,7 +253,11 @@ const Login = () => {
         }}
       >
         <div style={{ width: '100%', maxWidth: '440px' }}>
-          {/* Header */}
+          {/* Mobile Brand Header */}
+          <div style={{ marginBottom: '20px' }} className="mobile-menu-btn">
+            <Logo size="md" showText={true} />
+          </div>
+
           <div style={{ marginBottom: '28px' }}>
             <h2
               style={{
@@ -253,88 +271,14 @@ const Login = () => {
               Sign In to Your Station
             </h2>
             <p style={{ fontSize: '14px', color: '#94a3b8' }}>
-              Enter your authorized credentials to access quality inspection logs.
+              Enter your registered officer email and password to access quality inspection logs.
             </p>
-          </div>
-
-          {/* Demo Account Fast-Fill Selector */}
-          <div
-            style={{
-              padding: '14px 16px',
-              borderRadius: '12px',
-              backgroundColor: 'rgba(99, 102, 241, 0.1)',
-              border: '1px solid rgba(99, 102, 241, 0.25)',
-              marginBottom: '24px',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '11px',
-                fontWeight: '700',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-                color: '#a5b4fc',
-                marginBottom: '8px',
-              }}
-            >
-              ⚡ Quick Demo Login (Select Role):
-            </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => fillDemoAccount('admin')}
-                style={{
-                  fontSize: '12px',
-                  fontWeight: '600',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemoAccount('inspector')}
-                style={{
-                  fontSize: '12px',
-                  fontWeight: '600',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(99, 102, 241, 0.3)',
-                  color: '#e0e7ff',
-                  border: '1px solid rgba(129, 140, 248, 0.4)',
-                  cursor: 'pointer',
-                }}
-              >
-                Quality Inspector
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemoAccount('manager')}
-                style={{
-                  fontSize: '12px',
-                  fontWeight: '600',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  cursor: 'pointer',
-                }}
-              >
-                Production Mgr
-              </button>
-            </div>
           </div>
 
           {/* Error Alert */}
           {errorMessage && (
             <div
+              role="alert"
               style={{
                 padding: '12px 16px',
                 borderRadius: '8px',
@@ -350,10 +294,11 @@ const Login = () => {
           )}
 
           {/* Login Form */}
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             {/* Email Field */}
             <div className="form-group" style={{ marginBottom: '18px' }}>
               <label
+                htmlFor="login-email"
                 style={{
                   display: 'block',
                   fontSize: '13px',
@@ -362,7 +307,7 @@ const Login = () => {
                   marginBottom: '6px',
                 }}
               >
-                Email Address
+                Email Address *
               </label>
               <div style={{ position: 'relative' }}>
                 <Mail
@@ -376,11 +321,15 @@ const Login = () => {
                   }}
                 />
                 <input
+                  id="login-email"
                   type="email"
                   name="email"
+                  autoComplete="email"
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="name@textile-qms.com"
+                  onChange={handleEmailChange}
+                  onBlur={handleEmailBlur}
+                  disabled={loading}
+                  placeholder="name@company.com"
                   style={{
                     width: '100%',
                     padding: '12px 14px 12px 42px',
@@ -393,13 +342,10 @@ const Login = () => {
                     transition: 'border-color 0.2s',
                   }}
                   onFocus={(e) => (e.target.style.borderColor = '#818cf8')}
-                  onBlur={(e) =>
-                    (e.target.style.borderColor = formErrors.email ? '#ef4444' : '#334155')
-                  }
                 />
               </div>
               {formErrors.email && (
-                <div style={{ fontSize: '12px', color: '#f87171', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: '#f87171', marginTop: '5px' }}>
                   {formErrors.email}
                 </div>
               )}
@@ -415,14 +361,15 @@ const Login = () => {
                   marginBottom: '6px',
                 }}
               >
-                <label style={{ fontSize: '13px', fontWeight: '600', color: '#cbd5e1' }}>
-                  Password
+                <label htmlFor="login-password" style={{ fontSize: '13px', fontWeight: '600', color: '#cbd5e1' }}>
+                  Password *
                 </label>
                 <button
                   type="button"
                   onClick={() => {
                     setForgotModalOpen(true);
                     setForgotStatus('');
+                    setForgotError('');
                   }}
                   style={{
                     background: 'none',
@@ -450,10 +397,13 @@ const Login = () => {
                   }}
                 />
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
+                  autoComplete="current-password"
                   value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  onChange={handlePasswordChange}
+                  disabled={loading}
                   placeholder="••••••••"
                   style={{
                     width: '100%',
@@ -467,9 +417,6 @@ const Login = () => {
                     transition: 'border-color 0.2s',
                   }}
                   onFocus={(e) => (e.target.style.borderColor = '#818cf8')}
-                  onBlur={(e) =>
-                    (e.target.style.borderColor = formErrors.password ? '#ef4444' : '#334155')
-                  }
                 />
                 <button
                   type="button"
@@ -487,13 +434,14 @@ const Login = () => {
                     alignItems: 'center',
                     padding: 0,
                   }}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   title={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
               {formErrors.password && (
-                <div style={{ fontSize: '12px', color: '#f87171', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: '#f87171', marginTop: '5px' }}>
                   {formErrors.password}
                 </div>
               )}
@@ -508,12 +456,13 @@ const Login = () => {
                 marginBottom: '24px',
                 cursor: 'pointer',
               }}
-              onClick={() => setFormData({ ...formData, rememberMe: !formData.rememberMe })}
+              onClick={() => !loading && setFormData({ ...formData, rememberMe: !formData.rememberMe })}
             >
               <input
                 type="checkbox"
                 id="rememberMe"
                 checked={formData.rememberMe}
+                disabled={loading}
                 onChange={(e) => setFormData({ ...formData, rememberMe: e.target.checked })}
                 style={{
                   width: '16px',
@@ -555,11 +504,14 @@ const Login = () => {
                 gap: '8px',
                 boxShadow: '0 4px 12px rgba(79, 70, 229, 0.35)',
                 transition: 'all 0.2s',
-                opacity: loading ? 0.7 : 1,
+                opacity: loading ? 0.75 : 1,
               }}
             >
               {loading ? (
-                <span>Authenticating Inspector...</span>
+                <>
+                  <Loader2 size={18} style={{ animation: 'spin 0.8s linear infinite' }} />
+                  <span>Authenticating...</span>
+                </>
               ) : (
                 <>
                   <span>Sign In to System</span>
@@ -598,10 +550,10 @@ const Login = () => {
         isOpen={forgotModalOpen}
         onClose={() => setForgotModalOpen(false)}
         title="Reset Inspection Password"
-        subtitle="Enter your verified work email address to receive authorization reset credentials"
+        subtitle="Enter your registered email address to receive password reset instructions"
         maxWidth="480px"
       >
-        <form onSubmit={handleForgotSubmit}>
+        <form onSubmit={handleForgotSubmit} noValidate>
           {forgotStatus ? (
             <div
               style={{
@@ -617,12 +569,17 @@ const Login = () => {
             </div>
           ) : (
             <>
+              {forgotError && (
+                <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: '#fee2e2', color: '#b91c1c', fontSize: '13px', marginBottom: '14px' }}>
+                  {forgotError}
+                </div>
+              )}
               <div className="form-group">
-                <label className="form-label">Registered Email</label>
+                <label className="form-label">Registered Email *</label>
                 <input
                   type="email"
                   className="form-control"
-                  placeholder="name@textile-qms.com"
+                  placeholder="name@company.com"
                   value={forgotEmail}
                   onChange={(e) => setForgotEmail(e.target.value)}
                   required
@@ -654,4 +611,3 @@ const Login = () => {
 };
 
 export default Login;
-

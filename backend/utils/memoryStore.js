@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 
-// In-Memory Database Store for robust offline execution
+// In-Memory Database Store fallback when MongoDB URI is unreachable
 class MemoryCollection {
   constructor(name) {
     this.name = name;
@@ -12,7 +12,7 @@ class MemoryCollection {
     if (query.$or) {
       result = result.filter((item) =>
         query.$or.some((subQuery) => {
-          for (let key in subQuery) {
+          for (const key in subQuery) {
             const regex = subQuery[key].$regex;
             if (regex && item[key]) {
               const re = new RegExp(regex, 'i');
@@ -24,13 +24,23 @@ class MemoryCollection {
       );
     }
 
-    for (let key in query) {
+    for (const key in query) {
       if (key !== '$or' && query[key] !== undefined) {
+        const cond = query[key];
         result = result.filter((item) => {
-          if (query[key] instanceof RegExp) {
-            return query[key].test(String(item[key]));
+          if (cond instanceof RegExp) {
+            return cond.test(String(item[key]));
           }
-          return String(item[key]) === String(query[key]);
+          if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
+            if (cond.$regex) {
+              return new RegExp(cond.$regex, cond.$options || '').test(String(item[key] || ''));
+            }
+            const itemTime = new Date(item[key]).getTime();
+            if (cond.$gte && itemTime < new Date(cond.$gte).getTime()) return false;
+            if (cond.$lte && itemTime > new Date(cond.$lte).getTime()) return false;
+            return true;
+          }
+          return String(item[key]) === String(cond);
         });
       }
     }
@@ -88,10 +98,20 @@ class MemoryCollection {
 
   findById(id) {
     const item = this.records.find((r) => String(r._id) === String(id)) || null;
+    let excludePassword = false;
     const wrapper = {
       populate: () => wrapper,
-      select: () => wrapper,
-      then: (resolve, reject) => Promise.resolve(item).then(resolve, reject),
+      select: (sel) => {
+        if (sel === '-password') excludePassword = true;
+        return wrapper;
+      },
+      then: (resolve, reject) => {
+        if (item && excludePassword) {
+          const { password, ...rest } = item;
+          return Promise.resolve(rest).then(resolve, reject);
+        }
+        return Promise.resolve(item).then(resolve, reject);
+      },
       catch: (reject) => Promise.resolve(item).catch(reject),
     };
     return wrapper;
@@ -106,7 +126,7 @@ class MemoryCollection {
     const items = Array.isArray(data) ? data : [data];
     const createdItems = [];
 
-    for (let d of items) {
+    for (const d of items) {
       const copy = { ...d };
       if (!copy._id) {
         copy._id = 'mem_' + Math.random().toString(36).substr(2, 9);

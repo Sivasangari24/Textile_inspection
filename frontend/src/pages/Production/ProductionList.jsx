@@ -3,16 +3,14 @@ import {
   Factory,
   Plus,
   Search,
-  Filter,
   Edit2,
   Trash2,
   Eye,
-  ShieldCheck,
-  CheckCircle,
-  FileSpreadsheet,
   AlertCircle,
+  RotateCcw,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import ProductionModal from './ProductionModal';
 import Modal from '../../components/Modal';
 
@@ -33,11 +31,15 @@ const FABRIC_TYPES = [
 const STATUS_FILTERS = ['All Statuses', 'Planned', 'In Production', 'Completed', 'Under Inspection', 'Dispatched'];
 
 const ProductionList = () => {
+  const { showToast } = useAuth();
   const [productions, setProductions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [batchIdFilter, setBatchIdFilter] = useState('');
   const [selectedFabricType, setSelectedFabricType] = useState('All Types');
   const [selectedStatus, setSelectedStatus] = useState('All Statuses');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -51,8 +53,11 @@ const ProductionList = () => {
       setLoading(true);
       const params = {};
       if (search) params.search = search;
+      if (batchIdFilter) params.batchId = batchIdFilter;
       if (selectedFabricType !== 'All Types') params.fabricType = selectedFabricType;
       if (selectedStatus !== 'All Statuses') params.status = selectedStatus;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
 
       const res = await api.get('/production', { params });
       if (res.data?.success) {
@@ -60,6 +65,7 @@ const ProductionList = () => {
       }
     } catch (err) {
       console.error('Failed to fetch production records:', err);
+      showToast('Failed to fetch production records.', 'error');
     } finally {
       setLoading(false);
     }
@@ -70,22 +76,34 @@ const ProductionList = () => {
       fetchProductions();
     }, 250);
     return () => clearTimeout(delayDebounce);
-  }, [search, selectedFabricType, selectedStatus]);
+  }, [search, batchIdFilter, selectedFabricType, selectedStatus, startDate, endDate]);
 
-  // Handle Delete
+  const handleClearFilters = () => {
+    setSearch('');
+    setBatchIdFilter('');
+    setSelectedFabricType('All Types');
+    setSelectedStatus('All Statuses');
+    setStartDate('');
+    setEndDate('');
+  };
+
   const handleDeleteConfirm = async () => {
     if (!deleteCandidate) return;
     setActionLoading(true);
     try {
       await api.delete(`/production/${deleteCandidate._id}`);
+      showToast(`Production batch ${deleteCandidate.batchId} deleted.`, 'info');
       setDeleteCandidate(null);
       fetchProductions();
     } catch (err) {
-      alert(err.response?.data?.message || 'Error deleting production record.');
+      showToast(err.response?.data?.message || 'Error deleting production record.', 'error');
     } finally {
       setActionLoading(false);
     }
   };
+
+  const hasFilters =
+    search || batchIdFilter || selectedFabricType !== 'All Types' || selectedStatus !== 'All Statuses' || startDate || endDate;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -114,23 +132,30 @@ const ProductionList = () => {
 
       {/* Filter and Search Bar */}
       <div className="filter-bar">
-        {/* Search Input */}
         <div className="search-input-group">
           <Search size={16} className="search-icon" />
           <input
             type="text"
             className="form-control"
-            placeholder="Search by Batch ID, fabric or color..."
+            placeholder="Search by fabric, yarn or color..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
 
-        {/* Dropdown Filters */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+          <input
+            type="text"
+            className="form-control"
+            style={{ width: '145px' }}
+            placeholder="Filter Batch ID..."
+            value={batchIdFilter}
+            onChange={(e) => setBatchIdFilter(e.target.value)}
+          />
+
           <select
             className="form-select"
-            style={{ width: 'auto', minWidth: '160px' }}
+            style={{ width: 'auto', minWidth: '150px' }}
             value={selectedFabricType}
             onChange={(e) => setSelectedFabricType(e.target.value)}
           >
@@ -143,7 +168,7 @@ const ProductionList = () => {
 
           <select
             className="form-select"
-            style={{ width: 'auto', minWidth: '160px' }}
+            style={{ width: 'auto', minWidth: '150px' }}
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
           >
@@ -153,6 +178,30 @@ const ProductionList = () => {
               </option>
             ))}
           </select>
+
+          <input
+            type="date"
+            className="form-control"
+            style={{ width: 'auto' }}
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            title="Production Date From"
+          />
+          <input
+            type="date"
+            className="form-control"
+            style={{ width: 'auto' }}
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            title="Production Date To"
+          />
+
+          {hasFilters && (
+            <button onClick={handleClearFilters} className="btn btn-secondary btn-sm" title="Reset Filters">
+              <RotateCcw size={14} />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -185,8 +234,8 @@ const ProductionList = () => {
                     <Factory size={40} style={{ margin: '0 auto 12px', display: 'block', opacity: 0.3 }} />
                     <div style={{ fontWeight: '600', fontSize: '15px' }}>No production batches found</div>
                     <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                      {search || selectedFabricType !== 'All Types' || selectedStatus !== 'All Statuses'
-                        ? 'Try clearing your filters or search terms.'
+                      {hasFilters
+                        ? 'Try clearing your date, batch, or status filters.'
                         : 'Click "New Production Batch" to register your first fabric batch.'}
                     </div>
                   </td>
@@ -322,6 +371,14 @@ const ProductionList = () => {
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Roll Width</span>
                 <div style={{ fontSize: '14px', fontWeight: '600' }}>{viewingItem.rollWidth}</div>
               </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Loom Machine</span>
+                <div style={{ fontSize: '14px', fontWeight: '600' }}>{viewingItem.loomMachineNo || 'N/A'}</div>
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase' }}>Supervisor</span>
+                <div style={{ fontSize: '14px', fontWeight: '600' }}>{viewingItem.productionSupervisor || 'N/A'}</div>
+              </div>
             </div>
 
             <div>
@@ -394,4 +451,3 @@ const ProductionList = () => {
 };
 
 export default ProductionList;
-

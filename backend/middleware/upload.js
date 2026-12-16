@@ -13,28 +13,32 @@ const storage = multer.diskStorage({
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    cb(null, 'fabric-defect-' + uniqueSuffix + ext);
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    const prefix = req.baseUrl && req.baseUrl.includes('yarn') ? 'yarn-inspection-' : 'fabric-defect-';
+    cb(null, prefix + uniqueSuffix + ext);
   },
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|webp|gif/;
-  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype);
+  const allowedExt = /^\.(jpg|jpeg|png|webp)$/i;
+  const allowedMime = /^image\/(jpeg|jpg|png|webp)$/i;
 
-  if (extname && mimetype) {
+  const extOk = allowedExt.test(path.extname(file.originalname));
+  const mimeOk = allowedMime.test(file.mimetype);
+
+  if (extOk && mimeOk) {
     return cb(null, true);
-  } else {
-    cb(new Error('Only image files (JPEG, PNG, WEBP, GIF) are allowed for inspection records!'));
   }
+
+  const err = new Error('Invalid file format. Only JPG, JPEG, PNG, and WEBP images are allowed.');
+  err.status = 400;
+  return cb(err);
 };
 
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max per image
   fileFilter: fileFilter,
 });
 
 module.exports = upload;
-

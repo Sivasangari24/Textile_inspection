@@ -33,11 +33,12 @@ The application is styled with an elegant, textile-industry-themed interface:
 - **Full CRUD:** Add, View, Edit, and Delete production records with dynamic multi-criteria search and filter.
 
 ### 3. Fabric Quality Inspection (Module 3)
-- **Production Batch Association:** Direct linkage to production batches, auto-populating fabric name, type, and target GSM.
-- **ASTM D5430 4-Point System:** Automated defect scoring per 100 square yards based on warp faults (broken ends), weft faults (picks/bars), and surface blemishes/stains.
-- **Physical & Chemical Testing:** Tensile strength pull resistance (Newtons), dimensional shrinkage (%) with tolerance limits, and color fastness to washing (Grade 1–5).
-- **Automated Verdict:** Smart Pass / Fail determination based on ASTM penalty points and shrinkage thresholds.
-- **Defect Image Uploads:** Multi-file image uploader with live thumbnail previews and removal.
+- **Production Batch Association:** Direct linkage to production batches via MongoDB ObjectId references, auto-populating fabric name, type, and width.
+- **Configurable ASTM D5430 4-Point System:** Calculates total penalty points from recorded defect lengths (`1-pt <=3"`, `2-pt 3"-6"`, `3-pt 6"-9"`, `4-pt >9"`) and computes points per 100 sq. yards (`(Penalty Points × 3600) / (Length in Yards × Width in Inches)`).
+- **Configurable Acceptance Limits:** Inspector-configurable thresholds for maximum 4-Point score, maximum shrinkage (%), and minimum color fastness grade to determine Pass / Fail verdicts.
+- **Physical & Chemical Testing:** Tensile strength pull resistance (Newtons), dimensional shrinkage (%), and color fastness to washing (Grade 1–5).
+- **Manual Visual Inspection Photos:** Multi-file image uploader (Multer) for archiving inspection photos for manual review (no automated AI defect detection).
+- **Search & Multi-Filter:** Search by ID/fabric/inspector and filter by Batch ID, result (Pass/Fail), and date range.
 - **Printable Inspection Certificate:** Formal mill audit document with signature block, compliance stamp, and print capability.
 
 ### 4. Yarn Quality Inspection (Module 4)
